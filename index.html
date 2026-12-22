@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Anilha</title>
-<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#10171e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1f2f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16181b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Anilha">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/192.png">
@@ -13,10 +13,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="view"></main>
-<div id="timer" hidden></div>
-<nav id="nav" aria-label="Seções"></nav>
-<dialog id="sheet"></dialog>
+<main id="tela"></main>
+<nav id="secoes" aria-label="Seções" hidden></nav>
+<dialog id="folha" aria-labelledby="folha-titulo"></dialog>
+<div id="recado" hidden></div>
+<div id="voz" class="so-leitor" aria-live="polite"></div>
+<noscript>O Anilha precisa de JavaScript ligado no navegador.</noscript>
 <script type="module" src="app.js"></script>
 </body>
 </html>

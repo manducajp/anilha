@@ -1,0 +1,78 @@
+// Semana, Evolução, Mais e Ciência.
+import { esc, fmt, plural, dataCurta, botao } from './ui.js';
+import { STUDIES } from './data.js';
+
+/* ---------- Semana ---------- */
+export function semana(s, abertos) {
+  const max = Math.max(1, ...s.musculos.flatMap(m => [m.feitas, m.previstas]));
+  return `<h1 tabindex="-1">Semana</h1>
+    ${s.dias.map(d => `<details class="dia" data-dia="${esc(d.id)}" ${abertos.has(d.id) ? 'open' : ''}><summary><i class="disco ${esc(d.id)}" aria-hidden="true"></i><span><b>${esc(d.dia)}</b>${esc(d.nome)}</span></summary>
+      <ul class="lista">${d.exercicios.map(e => `<li>${botao('trocaSemana', `<b>${esc(e.nome)}</b><span>${esc(e.faixa)}</span><em>Trocar</em>`, { v: e.slotId, id: `sem-${e.slotId}` })}</li>`).join('')}</ul></details>`).join('')}
+    <h2>Séries por músculo nesta semana</h2>
+    <ul class="volume">${s.musculos.map(m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.nome)}</a><span class="num">${fmt(m.feitas)} de ${fmt(m.previstas)}</span>
+      <div aria-hidden="true"><i style="width:${m.previstas / max * 100}%"></i><i class="feito" style="width:${m.feitas / max * 100}%"></i></div></li>`).join('')}</ul>
+    <p class="miudo">Cinza é o previsto; azul, o que você fez. Série indireta conta 0,5.</p>`;
+}
+
+/* ---------- Gráfico: uma série, um eixo, tabela ao lado ---------- */
+function escala(lo, hi) {
+  const bruto = Math.max(hi - lo, 1) / 3, pot = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 5, 10].map(k => k * pot).find(p => p >= bruto);
+  const a = Math.max(0, Math.floor(lo / passo) * passo), b = Math.max(a + passo, Math.ceil(hi / passo) * passo);
+  return Array.from({ length: Math.round((b - a) / passo) + 1 }, (_, i) => a + i * passo);
+}
+// pts: [{data, y, dito}] (dito = texto do ponto); cab: cabeçalhos e linhas da tabela
+export function grafico(id, pts, rotulo, cab, linhas, marcas) {
+  const W = 340, H = 190, L = 34, R = 12, T = 12, B = 28;
+  const ticks = marcas || escala(Math.min(...pts.map(p => p.y)), Math.max(...pts.map(p => p.y)));
+  const lo = ticks[0], hi = ticks.at(-1), t = pts.map(p => new Date(`${p.data.slice(0, 10)}T12:00`).getTime()), vao = t.at(-1) - t[0];
+  const x = i => pts.length === 1 ? (L + W - R) / 2 : L + 6 + (vao ? (t[i] - t[0]) / vao : i / (pts.length - 1)) * (W - L - R - 12);
+  const y = v => H - B - (v - lo) / (hi - lo) * (H - T - B), u = pts.at(-1);
+  return `<figure class="grafico" data-pts="${esc(JSON.stringify(pts.map((p, i) => [x(i), y(p.y), p.dito])))}">
+    <p class="ponto num" id="${id}">${esc(u.dito)}</p>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rotulo)}. Valores na tabela abaixo.">
+      ${ticks.map(v => `<line class="grade" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join('')}
+      <line class="mira" y1="${T}" y2="${H - B}" x1="${x(pts.length - 1)}" x2="${x(pts.length - 1)}"/>
+      <polyline points="${pts.map((p, i) => `${x(i)},${y(p.y)}`).join(' ')}"/>
+      ${pts.length <= 20 ? pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.y)}" r="4"/>`).join('') : ''}
+      <circle class="alvo" cx="${x(pts.length - 1)}" cy="${y(u.y)}" r="6"/>
+      <text x="${pts.length === 1 ? x(0) : L}" y="${H - 6}" ${pts.length === 1 ? 'text-anchor="middle"' : ''}>${dataCurta(pts[0].data)}</text>${pts.length > 1 ? `<text x="${W - R}" y="${H - 6}" text-anchor="end">${dataCurta(u.data)}</text>` : ''}
+    </svg>
+    <details><summary>Ver em tabela</summary><table><thead><tr>${cab.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${linhas.slice().reverse().map(l => `<tr>${l.map(c => `<td class="num">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details></figure>`;
+}
+
+/* ---------- Evolução ---------- */
+export function evolucao(p, exId, hist, todas) {
+  if (!p.sessoes.length) return `<h1 tabindex="-1">Evolução</h1><p>Seus gráficos aparecem aqui depois do primeiro treino.</p>${botao('secao', 'Ir para o treino', { v: 'inicio', classe: 'contorno' })}`;
+  const un = { kg: ['Maior carga por treino, em kg', 'kg'], s: ['Maior tempo por treino, em segundos', 's'], reps: ['Mais repetições por treino', 'reps'] }[hist?.unidade] || ['Evolução', hist?.unidade ?? ''];
+  const pts = (hist?.pontos || []).map(q => ({ data: q.data, y: q.valor, dito: `${dataCurta(q.data)}: ${fmt(q.valor)} ${un[1]}${un[1] === 'kg' ? ` × ${q.reps}` : ''}` }));
+  const comReps = un[1] === 'kg';
+  const lista = todas ? p.sessoes : p.sessoes.slice(0, 5);
+  return `<h1 tabindex="-1">Evolução</h1>
+    <label for="evo">Exercício</label><select id="evo">${p.exercicios.map(e => `<option value="${esc(e.id)}" ${e.id === exId ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>
+    ${pts.length ? `<h2>${un[0]}</h2>${grafico('g-carga', pts, un[0], comReps ? ['Dia', 'Carga', 'Repetições'] : ['Dia', un[1] === 's' ? 'Tempo' : 'Repetições'], hist.pontos.map(q => comReps ? [dataCurta(q.data), `${fmt(q.valor)} kg`, String(q.reps)] : [dataCurta(q.data), `${fmt(q.valor)}${un[1] === 's' ? ' s' : ''}`]))}` : ''}
+    ${p.dor.length ? `<h2>Dor na lombar antes do treino</h2><p class="miudo">0 é sem dor. 10 é a pior dor.</p>${grafico('g-dor', p.dor.map(d => ({ data: d.data, y: d.antes, dito: `${dataCurta(d.data)}: ${fmt(d.antes)} antes${d.depois == null ? '' : `, ${fmt(d.depois)} depois`}` })), 'Dor na lombar antes do treino, de 0 a 10', ['Dia', 'Antes', 'Depois'], p.dor.map(d => [dataCurta(d.data), fmt(d.antes), d.depois == null ? 'Sem registro' : fmt(d.depois)]), [0, 5, 10])}` : ''}
+    <h2>Treinos feitos</h2>
+    <ul class="linhas">${lista.map(s => `<li><div><b>${dataCurta(s.data)}, ${esc(s.nome)}</b><span>${plural(s.series, 'série', 'séries')}</span></div>${botao('apagarTreino', 'Apagar', { v: s.id, classe: 'texto', extra: `aria-label="Apagar treino de ${dataCurta(s.data)}"` })}</li>`).join('')}</ul>
+    ${lista.length < p.sessoes.length ? botao('verTodos', `Ver todos os ${p.sessoes.length}`, { classe: 'contorno' }) : ''}`;
+}
+
+/* ---------- Mais ---------- */
+export function mais(b, temTreinos, instalado) {
+  const quando = b.dias == null ? 'Nenhum backup feito ainda.' : b.dias === 0 ? 'Último backup: hoje.' : `Último backup: há ${plural(b.dias, 'dia', 'dias')}.`;
+  return `<h1 tabindex="-1">Mais</h1>
+    <h2>Backup</h2><p>Os treinos ficam só neste celular. Guarde uma cópia para não perder nada.</p>
+    <p class="${b.atrasado && temTreinos ? 'aviso' : 'miudo'}">${quando}</p>
+    ${botao('exportar', 'Salvar backup', { classe: 'cheio neutro', id: 'exportar' })}
+    <input id="arquivo" type="file" accept="application/json,.json" class="so-leitor"><label class="contorno" for="arquivo">Restaurar um backup</label>
+    ${instalado ? '' : '<h2>Usar como aplicativo</h2><p>No menu do navegador, toque em “Adicionar à tela inicial”. Depois disso, abre até sem internet.</p>'}
+    <h2>Por que este treino</h2>${botao('secao', 'Ver os estudos', { v: 'ciencia', classe: 'contorno' })}
+    <h2>Quando procurar atendimento</h2><p>Pare de treinar e procure avaliação se a dor descer pela perna, formigar ou não passar.</p>
+    <p><b>Vá ao pronto-socorro</b> se perder força na perna, sentir dormência na região genital ou tiver dificuldade para urinar ou evacuar.</p>`;
+}
+
+export const ciencia = () => `<header class="barra">${botao('secao', 'Voltar', { v: 'mais', classe: 'texto' })}</header><h1 tabindex="-1">Ciência</h1>
+  <p>De onde vem cada regra e até onde ela vai.</p>
+  ${STUDIES.map(s => `<article class="estudo"><h2>${esc(s.regra)}</h2><p>${esc(s.base)}</p>${s.limite ? `<p class="miudo">Limite: ${esc(s.limite)}</p>` : ''}<a href="https://doi.org/${esc(s.doi)}" target="_blank" rel="noopener">${esc(s.ref)}</a></article>`).join('')}
+  <article class="estudo"><h2>Regras práticas, sem estudo direto</h2><ul><li>Faixas de repetições e tempos de descanso.</li><li>Subir a carga quando todas as séries chegam ao topo da faixa.</li><li>Parar com 3 repetições sobrando no que exige a lombar.</li><li>Não subir carga quando a dor piora.</li></ul></article>
+  <p class="miudo">Estudos localizados no PubMed. Divisão muscular baseada no MuscleWiki, sem vínculo com o site.</p>`;

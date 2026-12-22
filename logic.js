@@ -7,7 +7,10 @@ export function weekStart(d = new Date()) {
   x.setDate(x.getDate() - (x.getDay() + 6) % 7);
   return localDate(x);
 }
-export const slotEx = (slot, swaps) => EX[swaps[slot.id]] ? swaps[slot.id] : slot.ex;
+export const temEx = id => typeof id === 'string' && Object.hasOwn(EX, id);
+export const slotEx = (slot, swaps) => temEx(swaps[slot.id]) ? swaps[slot.id] : slot.ex;
+// Só peso do corpo e halteres podem ser feitos com carga zero.
+export const aceitaZero = ex => ['corpo', 'halter'].includes(ex.carga);
 export const rirMin = exId => EX[exId].lombar ? 3 : 1;
 
 // Dor "piorou": 2 pontos ou mais acima do treino anterior, 2 ou mais durante o último, ou 5+ hoje.
@@ -33,16 +36,23 @@ export function suggest(slot, exId, sessions, { incs = {}, painNow = 0 } = {}) {
     }
     return { kind: 'first', w: null };
   }
-  const sets = entry.sets, w = Math.min(...sets.map(s => s.w));
-  if (painWorse(painNow, sessions)) return { kind: 'pain', w };
-  if (sets.filter(s => s.r < slot.min).length > sets.length / 2)
-    return w > 0 ? { kind: 'down', w, to: round(Math.max(0, w - inc)) } : { kind: 'low', w };
+  // r: repetições da primeira série da última vez, para preencher o campo.
+  const sets = entry.sets, w = Math.min(...sets.map(s => s.w)), r = sets[0].r;
+  if (painWorse(painNow, sessions)) return { kind: 'pain', w, r };
+  if (sets.filter(s => s.r < slot.min).length > sets.length / 2) {
+    const to = round(Math.max(0, w - inc));
+    return w > 0 && (to > 0 || aceitaZero(ex)) ? { kind: 'down', w, to } : { kind: 'low', w };
+  }
   const top = sets.length >= slot.series && sets.every(s => s.r >= slot.max);
-  if (!top) return { kind: 'hold', w };
-  if (!ex.tempo && sets.some(s => s.rir < rirMin(exId))) return { kind: 'effort', w };
-  if (ex.tempo && ex.carga === 'corpo') return { kind: 'timecap', w };
+  if (!top) return { kind: 'hold', w, r };
+  // Treinos novos guardam um esforço por exercício; os antigos, a reserva (rir) de cada série.
+  const limite = entry.esforco ? entry.esforco === 'limite' : sets.some(s => s.rir === null || s.rir < rirMin(exId));
+  if (!ex.tempo && limite) return { kind: 'effort', w, r };
+  // Saiu do "Como foi?" sem responder: na dúvida, a carga não sobe.
+  if (!ex.tempo && !entry.esforco && sets.some(s => s.rir === undefined)) return { kind: 'unrated', w, r };
+  if (ex.tempo && ex.carga === 'corpo') return { kind: 'timecap', w, r };
   const to = round(w + inc);
-  if (load.max && to > load.max) return { kind: 'cap', w };
+  if (load.max && to > load.max) return { kind: 'cap', w, r };
   return { kind: 'up', w, to };
 }
 
@@ -58,7 +68,7 @@ export function doneVolume(sessions, since) {
   return v;
 }
 
-const num = (x, lo, hi) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
+export const num = (x, lo, hi) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
 export const okUrl = u => { try { return new URL(u).protocol === 'https:'; } catch { return false; } };
 // Reconstrói um backup só com campos conhecidos; lança erro se não for um backup válido.
 export function readBackup(raw) {
@@ -70,16 +80,17 @@ export function readBackup(raw) {
     return {
       id: String(s.id), date: s.date, day: s.day,
       painBefore: num(s.painBefore, 0, 10) ? s.painBefore : 0, painAfter: num(s.painAfter, 0, 10) ? s.painAfter : null,
-      entries: s.entries.filter(e => /^[A-Z]{2}\d{1,2}$/.test(e.slot) && EX[e.ex] && Array.isArray(e.sets)).map(e => ({
+      entries: s.entries.filter(e => /^[A-Z]{2}\d{1,2}$/.test(e.slot) && temEx(e.ex) && Array.isArray(e.sets)).map(e => ({
         slot: e.slot, ex: e.ex,
-        sets: e.sets.filter(x => num(x.w, 0, 2000) && num(x.r, 1, 1000)).map(x => ({ w: x.w, r: x.r, rir: num(x.rir, 0, 4) ? x.rir : null })),
+        sets: e.sets.filter(x => num(x.w, 0, 2000) && num(x.r, 1, 1000)).map(x => ({ w: x.w, r: x.r, ...('rir' in x ? { rir: num(x.rir, 0, 4) ? x.rir : null } : {}) })),
+        ...(['facil', 'ponto', 'limite'].includes(e.esforco) ? { esforco: e.esforco } : {}),
       })),
     };
   }).sort((a, b) => a.date.localeCompare(b.date));
   return {
     sessions,
-    swaps: pick(raw.swaps, (k, v) => slots.has(k) && !!EX[v]),
-    links: pick(raw.links, (k, v) => !!EX[k] && okUrl(v)),
-    incs: pick(raw.incs, (k, v) => !!EX[k] && num(v, .25, 50)),
+    swaps: pick(raw.swaps, (k, v) => slots.has(k) && temEx(v)),
+    links: pick(raw.links, (k, v) => temEx(k) && okUrl(v)),
+    incs: pick(raw.incs, (k, v) => temEx(k) && num(v, .25, 50)),
   };
 }

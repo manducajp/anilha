@@ -1,0 +1,447 @@
+// Estado do Anilha: guarda tudo na chave "anilha" e aplica as regras. Sem DOM.
+//
+// Detalhes que o contrato do ESPEC.md deixa em aberto:
+// - workout().indice, editSet(i) e removeSet(i) começam em 0; proximaSerie começa em 1.
+// - Toda ação devolve {ok:true} ou {ok:false, msg}. Se a gravação falhar, a ação é desfeita,
+//   a mensagem também fica em home().saveError e workout().saveError, e os assinantes são avisados.
+// - setInput grava, mas só avisa os assinantes se falhar, para não redesenhar o campo durante a digitação.
+// - setInput e editSet aceitam texto ("80,5") ou número. Campo vazio ou inválido vira null.
+// - Depois da última série do exercício: esforco -> descanso (o que restar dele) -> próximo exercício.
+//   Depois do último exercício não há descanso. O fim do descanso só avança com restDone() ou skipRest().
+// - readBackupFile devolve uma Promise. progress().sessoes vem da mais recente para a mais antiga.
+// - finish() com falha devolve {ok:false, msg} e mantém o treino aberto.
+import { EX, LOADS, DAYS, OLD_DAYS, MUSCLES } from './data.js';
+import { suggest, slotEx, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, okUrl, round, num, temEx, aceitaZero } from './logic.js';
+
+export const DOR = [
+  { id: 'sem', nome: 'Sem dor', valor: 0 }, { id: 'leve', nome: 'Leve', valor: 2 },
+  { id: 'moderada', nome: 'Moderada', valor: 5 }, { id: 'forte', nome: 'Forte', valor: 8 },
+];
+const KEY = 'anilha';
+const PASSOS = ['exercicio', 'descanso', 'esforco', 'fim'];
+const ESFORCOS = ['facil', 'ponto', 'limite'];
+const OK = { ok: true };
+const nao = (msg, campo) => campo === undefined ? { ok: false, msg } : { ok: false, campo, msg };
+
+const objeto = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const dayOf = id => DAYS.find(d => d.id === id);
+const dayName = id => dayOf(id)?.nome ?? OLD_DAYS[id] ?? 'Treino';
+const slotById = id => DAYS.flatMap(d => d.slots).find(s => s.id === id);
+const musculo = ex => MUSCLES[Object.keys(ex.m)[0]];
+const fmt = n => String(round(n)).replace('.', ',');
+const carga = w => w ? `${fmt(w)} kg` : 'só o peso do corpo';
+const faixa = (slot, ex) => `${slot.series} × ${slot.min}-${slot.max}${ex.tempo ? ' s' : ''}${ex.porLado ? ' por lado' : ''}`;
+
+export function parseNum(x) {
+  if (typeof x === 'number') return Number.isFinite(x) && x >= 0 ? round(x) : null;
+  const t = String(x ?? '').trim().replace(',', '.');
+  return /^(\d+\.?\d*|\.\d+)$/.test(t) ? round(Number(t)) : null;
+}
+
+/* ---------- Leitura do que está gravado ---------- */
+const vazio = () => ({ sessions: [], swaps: {}, links: {}, incs: {}, draft: null, backup: null });
+const entradaOk = e => objeto(e) && temEx(e.ex) && Array.isArray(e.sets) && e.sets.every(s => objeto(s) && num(s.w, 0, 2000) && num(s.r, 0, 1000));
+const sessaoOk = s => objeto(s) && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && Array.isArray(s.entries) && s.entries.every(entradaOk);
+const comSeries = entries => Object.entries(entries).filter(([, e]) => e.sets.length).map(([slot, e]) => ({ slot, ...e }));
+
+// Aceita o formato antigo e o novo. "perda" avisa que algo gravado não pôde ser aproveitado.
+function ler(raw) {
+  const st = vazio();
+  if (raw == null) return { st, perda: false };
+  let j;
+  try { j = JSON.parse(raw); } catch { return { st, perda: true }; }
+  if (!objeto(j)) return { st, perda: true };
+  let perda = false;
+  for (const k of ['swaps', 'links', 'incs']) if (objeto(j[k])) st[k] = j[k]; else if (j[k] != null) perda = true;
+  if (num(j.backup, 0, Infinity)) st.backup = j.backup;
+  const lidas = Array.isArray(j.sessions) ? j.sessions : [];
+  if (j.sessions != null && !Array.isArray(j.sessions)) perda = true;
+  const ids = new Set();
+  st.sessions = lidas.filter(sessaoOk).map((s, i) => {
+    let id = String(s.id ?? `s${i}`);
+    while (ids.has(id)) id += '-2'; // ids repetidos fariam apagar dois treinos de uma vez
+    ids.add(id);
+    return { ...s, id, painBefore: num(s.painBefore, 0, 10) ? s.painBefore : 0, painAfter: num(s.painAfter, 0, 10) ? s.painAfter : null };
+  });
+  if (st.sessions.length < lidas.length) perda = true;
+  if (j.draft != null) {
+    const r = lerRascunho(j.draft);
+    perda ||= r.perda;
+    if (r.draft && dayOf(r.draft.day)) st.draft = r.draft;
+    else if (r.draft) { // dia que saiu do programa: o que foi feito vai para o histórico
+      const { id, date, day, painBefore, entries } = r.draft, feitas = comSeries(entries);
+      if (feitas.length) st.sessions.push({ id: ids.has(id) ? `${id}-2` : id, date, day, painBefore, painAfter: null, entries: feitas });
+    }
+  }
+  st.sessions.sort((a, b) => a.date.localeCompare(b.date));
+  return { st, perda };
+}
+
+function lerRascunho(d) {
+  if (!objeto(d) || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !objeto(d.entries)) return { draft: null, perda: true };
+  const pares = Object.entries(d.entries), boas = pares.filter(([, e]) => entradaOk(e));
+  const draft = {
+    id: String(d.id), date: d.date, day: d.day, painBefore: num(d.painBefore, 0, 10) ? d.painBefore : 0,
+    entries: Object.fromEntries(boas), inputs: {},
+    pulados: Array.isArray(d.pulados) ? d.pulados : [], ultima: d.ultima ?? null,
+    passo: d.passo, atual: d.atual, descanso: null,
+  };
+  for (const [slot, i] of Object.entries(objeto(d.inputs) ? d.inputs : {})) {
+    if (!objeto(i)) continue;
+    draft.inputs[slot] = {};
+    for (const k of ['w', 'r']) if (i[k] !== undefined) draft.inputs[slot][k] = parseNum(i[k]);
+  }
+  const slots = dayOf(d.day)?.slots;
+  if (slots) {
+    if (objeto(d.descanso) && num(d.descanso.fim, 0, Infinity) && num(d.descanso.total, 0, Infinity)) draft.descanso = d.descanso;
+    if (!PASSOS.includes(draft.passo) || !slots.some(s => s.id === draft.atual)) { // formato antigo
+      const falta = slots.find(s => !completo(draft, s));
+      draft.atual = (falta || slots.at(-1)).id;
+      draft.passo = falta ? 'exercicio' : 'fim';
+    }
+    if (draft.passo === 'descanso' && !draft.descanso) draft.passo = 'exercicio';
+  }
+  return { draft, perda: boas.length < pares.length };
+}
+
+/* ---------- Treino em andamento (funções puras sobre o rascunho) ---------- */
+const feitas = (d, slot) => d.entries[slot.id]?.sets ?? [];
+const completo = (d, slot) => feitas(d, slot).length >= slot.series;
+const atual = d => slotById(d.atual);
+
+// Próximo exercício por fazer: primeiro os seguintes, depois os que ficaram para trás.
+function proximo(d) {
+  const slots = dayOf(d.day).slots, i = slots.findIndex(s => s.id === d.atual);
+  return [...slots.slice(i + 1), ...slots.slice(0, i)].find(s => !completo(d, s) && !d.pulados.includes(s.id)) ?? null;
+}
+function irPara(d, slot) {
+  d.descanso = null;
+  d.passo = slot ? 'exercicio' : 'fim';
+  if (slot) d.atual = slot.id;
+}
+const avancar = d => irPara(d, completo(d, atual(d)) || d.pulados.includes(d.atual) ? proximo(d) : atual(d));
+
+function tirarSerie(d, slot, i) {
+  const e = d.entries[slot.id], [serie] = e.sets.splice(i, 1);
+  if (e.sets.length < slot.series) delete e.esforco;
+  if (!e.sets.length) delete d.entries[slot.id];
+  return serie;
+}
+
+function validar(ex, w, r) {
+  if (w === null) return nao('Informe a carga em kg para registrar a série.', 'w');
+  if (w === 0 && !aceitaZero(ex)) return nao('A carga precisa ser maior que zero.', 'w');
+  if (w > 2000) return nao('Confira a carga: o valor está alto demais.', 'w');
+  if (!Number.isInteger(r) || r < 1 || r > 1000) return nao(`Informe ${ex.tempo ? 'os segundos' : 'as repetições'} em número inteiro, a partir de 1.`, 'r');
+  return OK;
+}
+
+const TEXTO = {
+  first: s => s.w === 0 ? 'Comece só com o peso do corpo' : 'Escolha uma carga leve para começar',
+  ref: s => `Em outro dia você usou ${carga(s.w)}. Ajuste se precisar`,
+  up: s => `Suba para ${carga(s.to)}`,
+  hold: s => `Mantenha ${carga(s.w)}`,
+  effort: s => `Mantenha ${carga(s.w)} e termine com mais folga`,
+  unrated: s => `Mantenha ${carga(s.w)}. Faltou responder como foi`,
+  down: s => `Reduza para ${carga(s.to)}`,
+  low: () => 'Ainda está pesado. Troque por uma versão mais leve',
+  cap: s => `Mantenha ${carga(s.w)}, o maior halter, e desça em 3 segundos`,
+  timecap: () => 'Tempo máximo atingido. Troque por uma variação mais difícil',
+  pain: s => s.w ? `Sua dor lombar subiu. Use no máximo ${carga(s.w)}` : 'Sua dor lombar subiu. Fique só no peso do corpo',
+};
+
+export function createStore({ storage, agora = () => Date.now(), aoIniciar = () => {} }) {
+  let st = vazio(), gravado = null, original = null, loadError = false, saveError = null;
+  const fns = new Set();
+  const avisar = () => [...fns].forEach(fn => fn());
+  const hoje = () => new Date(agora());
+
+  function carregar(raw) {
+    const r = ler(raw);
+    st = r.st; gravado = raw;
+    if (r.perda) { loadError = true; original = raw; }
+  }
+  // Outra aba pode ter gravado: sem isto, esta aba sobrescreveria os treinos dela.
+  function sincronizar() {
+    const raw = storage.getItem(KEY);
+    if (raw !== null && raw !== gravado) carregar(raw);
+  }
+  try { carregar(storage.getItem(KEY)); } catch { loadError = true; }
+
+  function falhou() {
+    saveError = 'Não foi possível gravar no celular, e a última ação não foi salva. Exporte um backup e libere espaço.';
+    return nao(saveError);
+  }
+  // Toda alteração passa por aqui: muda uma cópia e só troca o estado se a gravação der certo.
+  function mudar(fn, { quieto = false } = {}) {
+    let resp;
+    try {
+      sincronizar();
+      const novo = structuredClone(st);
+      resp = fn(novo) ?? OK;
+      if (resp.ok === false) return resp;
+      const raw = JSON.stringify(novo);
+      if (original !== null) { // guarda os dados ilegíveis antes de gravar por cima
+        storage.setItem(`${KEY}-corrompido-${agora()}`, original);
+        original = null;
+      }
+      storage.setItem(KEY, raw);
+      st = novo; gravado = raw; saveError = null;
+    } catch (e) {
+      if (e instanceof TypeError || e instanceof ReferenceError) throw e; // erro de programação, não de gravação
+      resp = falhou(); quieto = false;
+    }
+    if (!quieto) avisar();
+    return resp;
+  }
+  const noTreino = (fn, op) => mudar(novo => novo.draft ? fn(novo.draft, novo) : nao('Não há treino aberto.'), op);
+
+  /* ---------- Consultas internas ---------- */
+  const exDe = (e, slot) => e.draft && feitas(e.draft, slot).length ? e.draft.entries[slot.id].ex : slotEx(slot, e.swaps);
+  const passoCarga = (e, exId) => e.incs[exId] || LOADS[EX[exId].carga].inc;
+  const linkDe = exId => okUrl(st.links[exId]) ? st.links[exId] : musculo(EX[exId]).url;
+  const feitosNaSemana = () => new Set(st.sessions.filter(s => s.date >= weekStart(hoje())).map(s => s.day));
+  const trocas = (slot, exId) => [...new Set([slot.ex, ...EX[slot.ex].alt, ...EX[exId].alt])].filter(i => i !== exId)
+    .map(i => ({ id: i, nome: EX[i].nome, exigeLombar: !!EX[i].lombar, original: i === slot.ex }));
+
+  function sugestao(e, slot, exId) {
+    const s = suggest(slot, exId, e.sessions, { incs: e.incs, painNow: e.draft.painBefore });
+    if (s.kind === 'first' && EX[exId].carga === 'corpo') s.w = 0;
+    return { kind: s.kind, texto: TEXTO[s.kind](s), w: s.to ?? s.w, r: s.r };
+  }
+  // Campos preenchidos: o que foi digitado, senão a última série de hoje, senão a sugestão.
+  function entrada(e, slot, exId) {
+    const dig = e.draft.inputs[slot.id] ?? {}, ult = feitas(e.draft, slot).at(-1), sug = ult ?? sugestao(e, slot, exId);
+    return { w: dig.w !== undefined ? dig.w : sug.w, r: dig.r !== undefined ? dig.r : sug.r ?? slot.min };
+  }
+
+  function trocar(slotId, exId) {
+    return mudar(novo => {
+      const slot = slotById(slotId);
+      if (!slot) return nao('Exercício não encontrado.');
+      if (novo.draft && feitas(novo.draft, slot).length) return nao('Apague as séries já registradas deste exercício para trocá-lo.');
+      if (!trocas(slot, slotEx(slot, novo.swaps)).some(t => t.id === exId)) return nao('Essa troca não está disponível.');
+      if (slot.ex === exId) delete novo.swaps[slotId]; else novo.swaps[slotId] = exId;
+      if (novo.draft) delete novo.draft.inputs[slotId];
+      return { ok: true, msg: `Trocado para ${EX[exId].nome}.` };
+    });
+  }
+
+  return {
+    subscribe(fn) { fns.add(fn); return () => fns.delete(fn); },
+    // Relê o armazenamento depois de uma mudança feita em outra aba.
+    recarregar() { try { sincronizar(); } catch { loadError = true; } avisar(); },
+
+    /* ---------- Início ---------- */
+    home() {
+      const dow = hoje().getDay(), deHoje = DAYS.find(d => d.dow === dow), seguinte = DAYS.find(d => d.dow > dow && dow > 0);
+      const d = (st.draft && dayOf(st.draft.day)) || deHoje || seguinte || DAYS[0], feitos = feitosNaSemana();
+      return {
+        rest: !deHoje,
+        day: { id: d.id, nome: d.nome, foco: d.foco ?? '', dia: d.dia, exercicios: d.slots.length, series: d.slots.reduce((a, s) => a + s.series, 0) },
+        // No fim de semana, o próximo treino já é da semana seguinte.
+        feitoNaSemana: feitos.has(d.id) && !!(st.draft || deHoje || seguinte),
+        feitoHoje: st.sessions.some(s => s.day === d.id && s.date === localDate(hoje())),
+        emAndamento: !!st.draft,
+        dias: DAYS.map(x => ({ id: x.id, nome: x.nome, foco: x.foco ?? '', curto: x.curto, feito: feitos.has(x.id) })),
+        loadError, saveError,
+      };
+    },
+    start(dayId, dorId) {
+      const d = dayOf(dayId), dor = DOR.find(x => x.id === dorId);
+      const r = mudar(novo => {
+        if (novo.draft) return nao('Já existe um treino em andamento.');
+        if (!d || !dor) return nao('Escolha o treino e como está a lombar.');
+        novo.draft = { id: String(agora()), date: localDate(hoje()), day: d.id, painBefore: dor.valor, entries: {}, inputs: {}, pulados: [], ultima: null, passo: 'exercicio', atual: d.slots[0].id, descanso: null };
+      });
+      if (r.ok) aoIniciar();
+      return r;
+    },
+    discard: () => mudar(novo => { novo.draft = null; }),
+
+    /* ---------- Treino ---------- */
+    workout() {
+      const d = st.draft;
+      if (!d) return null;
+      const dia = dayOf(d.day), slot = atual(d), exId = exDe(st, slot), ex = EX[exId], series = feitas(d, slot);
+      const { kind, texto, w } = sugestao(st, slot, exId);
+      const seg = completo(d, slot) ? proximo(d) : slot;
+      return {
+        dayNome: dia.nome, passo: d.passo, indice: dia.slots.indexOf(slot), total: dia.slots.length,
+        dorPiorou: painWorse(d.painBefore, st.sessions),
+        exercicio: {
+          slotId: slot.id, exId, nome: ex.nome, dica: ex.dica, nota: slot.nota ?? '', link: linkDe(exId), musculo: musculo(ex).nome,
+          exigeLombar: !!ex.lombar, tempo: !!ex.tempo, porLado: !!ex.porLado, cargaLabel: LOADS[ex.carga].label, passoCarga: passoCarga(st, exId),
+          series: slot.series, min: slot.min, max: slot.max, feitas: series.map(s => ({ w: s.w, r: s.r })), proximaSerie: series.length + 1,
+          sugestao: { kind, texto, w }, entrada: entrada(st, slot, exId), trocas: trocas(slot, exId),
+        },
+        descanso: d.passo === 'descanso' ? { ...d.descanso, aSeguir: seg ? `${EX[exDe(st, seg)].nome}, série ${feitas(d, seg).length + 1} de ${seg.series}` : 'Fim do treino' } : null,
+        lista: dia.slots.map(s => ({
+          slotId: s.id, nome: EX[exDe(st, s)].nome, feitas: feitas(d, s).length, series: s.series,
+          estado: s === slot && d.passo !== 'fim' ? 'atual' : completo(d, s) ? 'feito' : d.pulados.includes(s.id) ? 'pulado' : 'pendente',
+        })),
+        podeDesfazer: !!d.ultima, saveError,
+      };
+    },
+    setInput: v => noTreino(d => {
+      const i = d.inputs[d.atual] ??= {};
+      for (const k of ['w', 'r']) if (k in v) i[k] = parseNum(v[k]);
+    }, { quieto: true }),
+    bump: (k, n) => noTreino((d, novo) => {
+      const slot = atual(d), exId = exDe(novo, slot), agoraEm = entrada(novo, slot, exId)[k] ?? 0;
+      const passo = k === 'w' ? passoCarga(novo, exId) : EX[exId].tempo ? 5 : 1;
+      (d.inputs[slot.id] ??= {})[k] = round(Math.min(k === 'w' ? 2000 : 1000, Math.max(k === 'w' ? 0 : passo, agoraEm + passo * n)));
+    }),
+    logSet: () => noTreino((d, novo) => {
+      // Protege contra toque duplo: o primeiro toque já saiu do passo "exercicio".
+      if (d.passo !== 'exercicio') return nao('Esta série já foi registrada.', null);
+      const slot = atual(d), exId = exDe(novo, slot), ex = EX[exId], { w, r } = entrada(novo, slot, exId), v = validar(ex, w, r);
+      if (!v.ok) return v;
+      if (!feitas(d, slot).length) d.entries[slot.id] = { ex: exId, sets: [] };
+      d.entries[slot.id].sets.push({ w, r });
+      delete d.inputs[slot.id];
+      d.ultima = slot.id;
+      d.descanso = { fim: agora() + slot.descanso * 1000, total: slot.descanso };
+      if (!completo(d, slot)) d.passo = 'descanso';
+      else if (!ex.tempo) d.passo = 'esforco';
+      else if (proximo(d)) d.passo = 'descanso';
+      else irPara(d, null);
+    }),
+    undoLast: () => noTreino(d => {
+      const slot = d.ultima && slotById(d.ultima);
+      if (!slot || !feitas(d, slot).length) return nao('Não há série para desfazer.');
+      const { w, r } = tirarSerie(d, slot, -1);
+      d.inputs[slot.id] = { w, r };
+      if (!feitas(d, slot).length) d.ultima = null;
+      irPara(d, slot);
+    }),
+    editSet: (i, v) => noTreino(d => {
+      const e = d.entries[d.atual], s = e?.sets[i];
+      if (!s) return nao('Série não encontrada.');
+      const w = 'w' in v ? parseNum(v.w) : s.w, r = 'r' in v ? parseNum(v.r) : s.r, ok = validar(EX[e.ex], w, r);
+      if (!ok.ok) return ok;
+      Object.assign(s, { w, r });
+    }),
+    removeSet: i => noTreino(d => {
+      const slot = atual(d);
+      if (!feitas(d, slot)[i]) return nao('Série não encontrada.');
+      tirarSerie(d, slot, i);
+      if (d.ultima === slot.id) d.ultima = null; // "desfazer" passaria a apagar outra série
+      if (!completo(d, slot) && d.passo !== 'descanso') irPara(d, slot);
+    }),
+    skipRest: () => noTreino(d => { if (d.passo === 'descanso') avancar(d); }),
+    restDone: () => noTreino(d => { if (d.passo === 'descanso') avancar(d); }),
+    addRest: seg => noTreino(d => {
+      if (d.passo !== 'descanso') return nao('Não há descanso em andamento.');
+      d.descanso = { fim: Math.max(d.descanso.fim, agora()) + seg * 1000, total: d.descanso.total + seg };
+    }),
+    rate: v => noTreino(d => {
+      if (d.passo !== 'esforco' || !ESFORCOS.includes(v)) return nao('Não há exercício para avaliar.');
+      d.entries[d.atual].esforco = v;
+      if (proximo(d) && d.descanso?.fim > agora()) d.passo = 'descanso';
+      else irPara(d, proximo(d));
+    }),
+    goTo: slotId => noTreino(d => {
+      const slot = dayOf(d.day).slots.find(s => s.id === slotId);
+      if (!slot) return nao('Exercício não encontrado.');
+      d.pulados = d.pulados.filter(x => x !== slotId);
+      irPara(d, slot);
+    }),
+    skipExercise: () => noTreino(d => {
+      if (!completo(d, atual(d)) && !d.pulados.includes(d.atual)) d.pulados.push(d.atual);
+      irPara(d, proximo(d));
+    }),
+    swap: exId => st.draft ? trocar(st.draft.atual, exId) : nao('Não há treino aberto.'),
+    finish(dorId) {
+      return noTreino((d, novo) => {
+        const dor = DOR.find(x => x.id === dorId), entries = comSeries(d.entries), dia = dayOf(d.day);
+        if (!dor) return nao('Diga como terminou a lombar.');
+        if (!entries.length) return nao('Nenhuma série registrada. Para sair, descarte o treino.');
+        novo.sessions.push({ id: d.id, date: d.date, day: d.day, painBefore: d.painBefore, painAfter: dor.valor, entries });
+        novo.sessions.sort((a, b) => a.date.localeCompare(b.date));
+        novo.draft = null;
+        const sobem = entries.flatMap(e => {
+          const slot = slotById(e.slot), s = slot && suggest(slot, e.ex, novo.sessions, { incs: novo.incs, painNow: dor.valor });
+          return s?.kind === 'up' ? [{ nome: EX[e.ex].nome, de: s.w, para: s.to }] : [];
+        });
+        return { ok: true, series: entries.reduce((a, e) => a + e.sets.length, 0), total: dia.slots.reduce((a, s) => a + s.series, 0), sobem };
+      });
+    },
+
+    /* ---------- Semana ---------- */
+    week() {
+      const plano = plannedVolume(st.swaps), feito = doneVolume(st.sessions, weekStart(hoje()));
+      return {
+        musculos: Object.entries(MUSCLES).map(([k, m]) => ({ nome: m.nome, url: m.url, feitas: feito[k] || 0, previstas: plano[k] || 0 })),
+        dias: DAYS.map(d => ({
+          id: d.id, dia: d.dia, nome: d.nome, foco: d.foco ?? '',
+          exercicios: d.slots.map(s => { const id = slotEx(s, st.swaps), ex = EX[id]; return { slotId: s.id, exId: id, nome: ex.nome, musculo: musculo(ex).nome, faixa: faixa(s, ex), trocas: trocas(s, id) }; }),
+        })),
+      };
+    },
+    swapSlot: trocar,
+
+    /* ---------- Evolução ---------- */
+    progress: () => ({
+      exercicios: [...new Set(st.sessions.flatMap(s => s.entries.filter(e => e.sets.length).map(e => e.ex)))].map(id => ({ id, nome: EX[id].nome })),
+      sessoes: st.sessions.map(s => ({ id: s.id, data: s.date, nome: dayName(s.day), series: s.entries.reduce((a, e) => a + e.sets.length, 0), dorAntes: s.painBefore, dorDepois: s.painAfter })).reverse(),
+      dor: st.sessions.map(s => ({ data: s.date, antes: s.painBefore, depois: s.painAfter })),
+    }),
+    // Melhor série de cada treino: maior carga, ou mais repetições (ou segundos) se nunca houve carga.
+    exerciseHistory(exId) {
+      const linhas = st.sessions.flatMap(s => s.entries.filter(e => e.ex === exId && e.sets.length).map(e => ({ data: s.date, sets: e.sets })));
+      const comCarga = linhas.some(l => l.sets.some(s => s.w > 0));
+      return {
+        unidade: comCarga ? 'kg' : EX[exId]?.tempo ? 's' : 'reps',
+        pontos: linhas.map(({ data, sets }) => {
+          const m = sets.reduce((a, b) => ((comCarga && b.w - a.w) || b.r - a.r) > 0 ? b : a);
+          return { data, valor: comCarga ? m.w : m.r, reps: m.r };
+        }),
+      };
+    },
+    deleteSession: id => mudar(novo => { novo.sessions = novo.sessions.filter(s => s.id !== id); }),
+
+    /* ---------- Ajustes e backup ---------- */
+    settings: exId => ({ nome: EX[exId].nome, incremento: passoCarga(st, exId), link: st.links[exId] ?? '' }),
+    saveSettings: (exId, { incremento, link = '' }) => mudar(novo => {
+      const inc = parseNum(incremento), url = link.trim();
+      if (!temEx(exId)) return nao('Exercício não encontrado.');
+      if (!num(inc, .25, 50)) return nao('Informe um aumento entre 0,25 e 50 kg.', 'incremento');
+      if (url && !okUrl(url)) return nao('O link precisa começar com https://', 'link');
+      novo.incs[exId] = inc;
+      if (url) novo.links[exId] = url; else delete novo.links[exId];
+      return { ok: true, msg: 'Ajustes salvos.' };
+    }),
+    exportBackup() {
+      const { sessions, swaps, links, incs } = st;
+      return new File([JSON.stringify({ app: 'anilha', v: 2, sessions, swaps, links, incs })], `anilha-${localDate(hoje())}.json`, { type: 'application/json' });
+    },
+    markBackup: () => mudar(novo => { novo.backup = agora(); }),
+    async readBackupFile(file) {
+      try {
+        const dados = readBackup(JSON.parse(await file.text()));
+        return { ok: true, dados, treinos: dados.sessions.length };
+      } catch { return nao('Este arquivo não é um backup válido do Anilha. Nada foi alterado.'); }
+    },
+    // Substitui o histórico e os ajustes; um treino aberto continua aberto.
+    restore(dados) {
+      const r = mudar(novo => {
+        const { sessions, swaps, links, incs } = structuredClone(dados);
+        Object.assign(novo, { sessions, swaps, links, incs });
+      }, { quieto: true });
+      if (r.ok) { loadError = false; avisar(); }
+      return r;
+    },
+    backupInfo() {
+      const dias = st.backup ? Math.max(0, Math.floor((agora() - st.backup) / 864e5)) : null;
+      return { dias, atrasado: st.sessions.length > 0 && (dias === null || dias > 14) };
+    },
+  };
+}
+
+// Acesso tardio: com o armazenamento bloqueado, só tocar em localStorage já lança erro.
+export const store = createStore({
+  storage: { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+  aoIniciar: () => { globalThis.navigator?.storage?.persist?.()?.catch(() => {}); },
+});
+globalThis.addEventListener?.('storage', e => { if (e.key === KEY) store.recarregar(); });
