@@ -1,4 +1,4 @@
-import { DAYS, EX, LOADS, MUSCLES, STUDIES } from './data.js';
+import { DAYS, OLD_DAYS, EX, LOADS, MUSCLES, STUDIES } from './data.js';
 import { suggest, slotEx, rirMin, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, okUrl, round } from './logic.js';
 
 const KEY = 'anilha';
@@ -20,6 +20,7 @@ const save = () => {
 
 let tab = 'hoje', open = null, chosenDay = null, evoEx = null, timer = null, wake = null;
 const dayOf = id => DAYS.find(d => d.id === id);
+const dayName = id => dayOf(id)?.nome ?? OLD_DAYS[id] ?? 'Treino';
 const today = () => DAYS.find(d => d.dow === new Date().getDay());
 const nextDay = () => { const n = new Date().getDay(); return DAYS.find(d => d.dow > n) || DAYS[0]; };
 const exOf = slot => st.draft?.entries[slot.id]?.sets.length ? st.draft.entries[slot.id].ex : slotEx(slot, st.swaps);
@@ -44,7 +45,7 @@ function hoje() {
   const t = today(), d = dayOf(chosenDay) || t || nextDay();
   const head = chosenDay && d !== t ? 'Fora do dia previsto' : t ? 'Treino de hoje' : `Hoje é descanso. Próximo: ${d.dia.toLowerCase()}`;
   const sets = d.slots.reduce((a, s) => a + s.series, 0);
-  return `<header class="top ${d.id}"><p>${head}</p><h1>${d.nome}</h1><p>${d.slots.length} exercícios, ${sets} séries, cerca de 60 min</p></header>
+  return `<header class="top ${d.id}"><p>${head}</p><h1>${d.nome}</h1><p>${d.slots.length} exercícios, ${sets} séries, até 60 min</p>${d.foco ? `<p>${d.foco}</p>` : ''}</header>
     ${loadError ? '<p class="alert">Os dados gravados neste celular não puderam ser lidos. Importe um backup em Evolução.</p>' : ''}
     ${plates(d.id)}
     <section class="card"><h2 id="pq">Como está a lombar agora?</h2><p class="muted">0 é sem dor, 10 é a pior dor possível.</p>
@@ -55,6 +56,7 @@ const scale = act => `<div class="scale" role="group" aria-label="Dor de 0 a 10"
 
 const SUG = {
   first: () => ['Primeira vez', 'Escolha uma carga que deixe 2 ou 3 repetições sobrando no fim da série.'],
+  ref: (s, sl, ex) => ['Referência de outro dia', `Você já usou ${wTxt(ex, s.w)} neste exercício. Ajuste para ficar entre ${sl.min} e ${sl.max}${ex.tempo ? ' s' : ' repetições'}.`],
   up: s => ['Hora de subir', `Você completou todas as séries no topo da faixa com ${fmt(s.w)} kg.`],
   hold: (s, sl, ex) => ['Mantenha a carga', `Na última vez: ${wTxt(ex, s.w)}. Suba as repetições até ${sl.max}${ex.tempo ? ' s' : ''} em todas as séries.`],
   effort: s => ['Mantenha a carga', 'Você chegou ao topo, mas perto demais da falha. Repita com mais folga antes de subir.'],
@@ -102,7 +104,7 @@ const stepper = (slot, k, v, label) => `<div class="step"><label for="${k}${slot
 /* ---------- Semana ---------- */
 function semana() {
   const plan = plannedVolume(st.swaps), done = doneVolume(st.sessions, weekStart()), max = Math.max(...Object.values(plan), ...Object.values(done));
-  return `<header class="top"><h1>Semana</h1><p>Superior e inferior, duas vezes cada. Quarta e fim de semana livres.</p></header>
+  return `<header class="top"><h1>Semana</h1><p>Superiores em três dias e inferiores em um. Quarta e fim de semana livres.</p></header>
     <section class="card"><h2>Séries por músculo</h2>
       <p class="key"><i class="k1"></i>feitas nesta semana <i class="k2"></i>previstas</p>
       <ul class="vol">${Object.entries(MUSCLES).map(([k, m]) => { const p = plan[k] || 0, f = done[k] || 0; return `<li><a href="${m.url}" target="_blank" rel="noopener">${m.nome}</a><span class="num">${fmt(f)} de ${fmt(p)}</span>
@@ -145,7 +147,7 @@ function evolucao() {
   const days = st.backup ? Math.floor((Date.now() - st.backup) / 864e5) : null;
   return `<header class="top"><h1>Evolução</h1><p>${st.sessions.length} ${st.sessions.length === 1 ? 'treino registrado' : 'treinos registrados'}</p></header>
     <section class="card"><h2>Carga</h2>${chart}</section>${pain}
-    ${st.sessions.length ? `<section class="card"><h2>Histórico</h2><ul class="prog-list">${st.sessions.slice().reverse().slice(0, 30).map(s => `<li><div><b>${br(s.date)}, ${dayOf(s.day).nome}</b><small>${s.entries.reduce((a, e) => a + e.sets.length, 0)} séries, dor ${s.painBefore}${s.painAfter == null ? '' : ` → ${s.painAfter}`}</small></div><button data-act="delses" data-v="${esc(s.id)}" aria-label="Apagar treino de ${br(s.date)}">Apagar</button></li>`).join('')}</ul></section>` : ''}
+    ${st.sessions.length ? `<section class="card"><h2>Histórico</h2><ul class="prog-list">${st.sessions.slice().reverse().slice(0, 30).map(s => `<li><div><b>${br(s.date)}, ${dayName(s.day)}</b><small>${s.entries.reduce((a, e) => a + e.sets.length, 0)} séries, dor ${s.painBefore}${s.painAfter == null ? '' : ` → ${s.painAfter}`}</small></div><button data-act="delses" data-v="${esc(s.id)}" aria-label="Apagar treino de ${br(s.date)}">Apagar</button></li>`).join('')}</ul></section>` : ''}
     <section class="card"><h2>Backup</h2><p>Seus treinos ficam só neste celular. Sem backup, perder o aparelho ou limpar o navegador apaga tudo.</p>
       <p class="${st.sessions.length && (days == null || days > 14) ? 'alert' : 'muted'}">${days == null ? 'Nenhum backup feito ainda.' : days === 0 ? 'Último backup: hoje.' : `Último backup: há ${days} ${days === 1 ? 'dia' : 'dias'}.`}</p>
       <div class="row"><button class="strong" data-act="export">Exportar backup</button><label class="btn" for="imp">Importar backup</label><input id="imp" type="file" accept="application/json,.json" class="sr"></div></section>`;
@@ -293,6 +295,12 @@ $('#sheet').addEventListener('submit', e => {
   save(); $('#sheet').close(); render();
 });
 
+// Treino aberto de um dia que saiu do programa: guarda o que foi feito em vez de travar.
+if (st.draft && !dayOf(st.draft.day)) {
+  const { id, date, day, painBefore, entries } = st.draft, done = Object.entries(entries).filter(([, e]) => e.sets.length).map(([slot, e]) => ({ slot, ...e }));
+  if (done.length) st.sessions.push({ id, date, day, painBefore, painAfter: null, entries: done });
+  st.draft = null; save();
+}
 if (st.draft) open = dayOf(st.draft.day)?.slots.find(x => setsOf(x).length < x.series)?.id ?? null;
 render(); keepAwake();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

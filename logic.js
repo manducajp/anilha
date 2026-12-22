@@ -1,4 +1,4 @@
-import { EX, LOADS, DAYS, MUSCLES } from './data.js';
+import { EX, LOADS, DAYS, OLD_DAYS } from './data.js';
 
 export const round = n => Math.round(n * 100) / 100;
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -26,7 +26,13 @@ export function suggest(slot, exId, sessions, { incs = {}, painNow = 0 } = {}) {
     const e = sessions[i].entries.find(e => e.slot === slot.id && e.ex === exId);
     if (e && e.sets.length) entry = e;
   }
-  if (!entry) return { kind: 'first', w: null };
+  if (!entry) { // mesmo exercício feito em outro dia: serve de referência, não de progressão
+    for (let i = sessions.length - 1; i >= 0; i--) {
+      const e = sessions[i].entries.find(e => e.ex === exId && e.sets.length);
+      if (e) { const w = Math.min(...e.sets.map(s => s.w)); return { kind: painWorse(painNow, sessions) ? 'pain' : 'ref', w }; }
+    }
+    return { kind: 'first', w: null };
+  }
   const sets = entry.sets, w = Math.min(...sets.map(s => s.w));
   if (painWorse(painNow, sessions)) return { kind: 'pain', w };
   if (sets.filter(s => s.r < slot.min).length > sets.length / 2)
@@ -60,11 +66,11 @@ export function readBackup(raw) {
   const slots = new Set(DAYS.flatMap(d => d.slots.map(s => s.id)));
   const pick = (o, ok) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => ok(k, v)));
   const sessions = raw.sessions.map(s => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !DAYS.some(d => d.id === s.day) || !Array.isArray(s.entries)) throw new Error('treino');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !(DAYS.some(d => d.id === s.day) || Object.hasOwn(OLD_DAYS, s.day)) || !Array.isArray(s.entries)) throw new Error('treino');
     return {
       id: String(s.id), date: s.date, day: s.day,
       painBefore: num(s.painBefore, 0, 10) ? s.painBefore : 0, painAfter: num(s.painAfter, 0, 10) ? s.painAfter : null,
-      entries: s.entries.filter(e => slots.has(e.slot) && EX[e.ex] && Array.isArray(e.sets)).map(e => ({
+      entries: s.entries.filter(e => /^[A-Z]{2}\d{1,2}$/.test(e.slot) && EX[e.ex] && Array.isArray(e.sets)).map(e => ({
         slot: e.slot, ex: e.ex,
         sets: e.sets.filter(x => num(x.w, 0, 2000) && num(x.r, 1, 1000)).map(x => ({ w: x.w, r: x.r, rir: num(x.rir, 0, 4) ? x.rir : null })),
       })),

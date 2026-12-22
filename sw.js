@@ -1,5 +1,5 @@
 // Ao publicar uma mudança em qualquer arquivo, aumente o número da versão.
-const CACHE = 'anilha-v1';
+const CACHE = 'anilha-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'data.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

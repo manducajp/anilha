@@ -80,27 +80,27 @@ export const EX = {
 const s = (id, ex, series, min, max, descanso, nota) => ({ id, ex, series, min, max, descanso, nota });
 // dow: 1 = segunda ... 5 = sexta
 export const DAYS = [
-  { id: 'SA', nome: 'Superior A', curto: 'Seg', dia: 'Segunda', dow: 1, slots: [
+  { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', curto: 'Seg', dia: 'Segunda', dow: 1, slots: [
     s('SA1', 'supino_reto', 3, 6, 10, 150), s('SA2', 'puxada', 3, 6, 10, 150), s('SA3', 'remada_apoiada', 3, 8, 12, 120),
     s('SA4', 'supino_incl_halteres', 2, 8, 12, 120), s('SA5', 'elev_lateral', 3, 10, 15, 75),
     s('SA6', 'triceps_polia', 2, 10, 15, 60, 'Pode alternar com a rosca para ganhar tempo.'), s('SA7', 'rosca_halteres', 2, 10, 15, 60) ] },
-  { id: 'IA', nome: 'Inferior A', curto: 'Ter', dia: 'Terça', dow: 2, slots: [
-    s('IA1', 'leg_press', 3, 6, 10, 150), s('IA2', 'elev_pelvica', 3, 6, 10, 150), s('IA3', 'flexora', 3, 8, 12, 120),
-    s('IA4', 'extensora', 2, 10, 15, 90), s('IA5', 'pant_leg', 3, 10, 15, 75), s('IA6', 'prancha', 2, 20, 40, 60) ] },
-  { id: 'SB', nome: 'Superior B', curto: 'Qui', dia: 'Quinta', dow: 4, slots: [
-    s('SB1', 'barra_fixa', 3, 6, 10, 150), s('SB2', 'supino_incl_smith', 3, 6, 10, 150), s('SB3', 'remada_baixa', 2, 8, 12, 120),
-    s('SB4', 'crossover', 2, 10, 15, 75), s('SB5', 'crucifixo_inverso', 2, 10, 15, 75), s('SB6', 'elev_lateral_polia', 2, 10, 15, 60),
-    s('SB7', 'rosca_polia', 2, 10, 15, 60, 'Pode alternar com o tríceps para ganhar tempo.'), s('SB8', 'triceps_polia', 2, 10, 15, 60) ] },
-  { id: 'IB', nome: 'Inferior B', curto: 'Sex', dia: 'Sexta', dow: 5, slots: [
-    s('IB1', 'agach_smith', 3, 6, 10, 150), s('IB2', 'flexora', 4, 8, 12, 120), s('IB3', 'bulgaro', 2, 8, 12, 120),
-    s('IB4', 'elev_pelvica', 2, 8, 12, 120), s('IB5', 'extensora', 2, 10, 15, 90), s('IB6', 'pant_pe', 3, 10, 15, 75),
-    s('IB7', 'prancha_lateral', 2, 20, 40, 60) ] },
+  { id: 'IA', nome: 'Inferior', curto: 'Ter', dia: 'Terça', dow: 2, slots: [
+    s('IA1', 'leg_press', 4, 6, 10, 150), s('IA3', 'flexora', 4, 8, 12, 120), s('IA7', 'elev_pelvica', 3, 8, 12, 120),
+    s('IA4', 'extensora', 3, 10, 15, 90), s('IA5', 'pant_leg', 3, 10, 15, 75) ] },
+  { id: 'SB', nome: 'Superior B', foco: 'Costas e bíceps', curto: 'Qui', dia: 'Quinta', dow: 4, slots: [
+    s('SB1', 'barra_fixa', 3, 6, 10, 150), s('SB3', 'remada_baixa', 3, 8, 12, 120), s('SB9', 'remada_unilateral', 2, 8, 12, 90),
+    s('SB5', 'crucifixo_inverso', 3, 10, 15, 75), s('SB7', 'rosca_polia', 3, 10, 15, 75), s('SB10', 'prancha_lateral', 2, 20, 40, 60) ] },
+  { id: 'SC', nome: 'Superior C', foco: 'Peito, ombros e tríceps', curto: 'Sex', dia: 'Sexta', dow: 5, slots: [
+    s('SC1', 'supino_incl_smith', 3, 6, 10, 150), s('SC2', 'supino_halteres', 2, 8, 12, 120), s('SC3', 'crossover', 3, 10, 15, 75),
+    s('SC4', 'elev_lateral_polia', 3, 10, 15, 75), s('SC5', 'triceps_polia', 3, 10, 15, 75), s('SC6', 'prancha', 2, 20, 40, 60) ] },
 ];
+// Treinos que saíram do programa, para o histórico antigo continuar legível.
+export const OLD_DAYS = { IB: 'Inferior B' };
 
 export const STUDIES = [
-  { regra: 'Cerca de 10 séries semanais por músculo grande', base: 'A diretriz do ACSM reuniu 137 revisões sistemáticas e associou 10 ou mais séries semanais a mais hipertrofia.', limite: 'Mais volume tende a render mais, com ganho cada vez menor. Dez é um ponto de partida, não um teto.', ref: 'Currier et al., 2026 (ACSM)', doi: '10.1249/MSS.0000000000003897' },
+  { regra: 'Cerca de 10 séries semanais por músculo grande', base: 'A diretriz do ACSM reuniu 137 revisões sistemáticas e associou 10 ou mais séries semanais a mais hipertrofia.', limite: 'Mais volume tende a render mais, com ganho cada vez menor. Neste programa, as pernas ficam abaixo de 10, porque têm um só treino por semana.', ref: 'Currier et al., 2026 (ACSM)', doi: '10.1249/MSS.0000000000003897' },
   { regra: 'Série indireta conta 0,5', base: 'Em 67 estudos, contar pela metade as séries que atingem o músculo de forma indireta foi o método que melhor explicou os resultados.', limite: 'Quais exercícios contam como indiretos para cada músculo foi decisão deste app.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
-  { regra: 'Cada músculo cerca de duas vezes por semana', base: 'Frequência maior favorece a força. Para hipertrofia, o efeito foi pequeno ou nulo com volume igual.', limite: 'A divisão superior/inferior distribui bem as séries, mas não é superior por si só.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
+  { regra: 'Superiores em três dias, inferiores em um', base: 'Frequência maior favorece a força. Para hipertrofia, o efeito foi pequeno ou nulo com volume igual.', limite: 'Um treino de pernas por semana limita sobretudo o volume e o ganho de força delas.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
   { regra: 'Parar perto da falha, não nela', base: 'O músculo cresce mais quando a série termina mais perto da falha. A força muda pouco com isso.', limite: 'A análise é exploratória, e o ponto ideal exato continua incerto.', ref: 'Robinson et al., 2024', doi: '10.1007/s40279-024-02069-2' },
   { regra: 'A falha total não é necessária', base: 'Quinze estudos não mostraram vantagem de ir até a falha muscular momentânea para hipertrofia.', limite: '', ref: 'Refalo et al., 2023', doi: '10.1007/s40279-022-01784-y' },
   { regra: 'Treinar com carga mesmo com dor lombar crônica', base: 'Em 10 ensaios com 434 pessoas, a musculação reduziu a dor lombar crônica inespecífica, com certeza moderada.', limite: 'Não vale para dor aguda, irradiada ou sem avaliação.', ref: 'Rodríguez-Domínguez et al., 2026', doi: '10.1080/09638288.2025.2566275' },
