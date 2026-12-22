@@ -229,7 +229,7 @@ const ACOES = {
 
   pedirEncerrar: () => {
     const f = treino.lista.reduce((a, l) => a + l.feitas, 0), t = treino.lista.reduce((a, l) => a + l.series, 0);
-    if (!f) { ACOES.pedirDescarte(); return; }
+    if (!f) { fecharFolha(); deuCerto(store.encerrar()); return; }
     confirmar({ titulo: 'Encerrar agora?', texto: `Você fez ${f} de ${t} séries. Elas serão salvas.`, sim: 'Encerrar treino', nao: 'Continuar treinando',
       fazer: () => deuCerto(store.encerrar()) });
   },
@@ -283,8 +283,8 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b) { if (e.target === folha) fecharFolha(); return; }
   // Um toque duplo não pode acertar o botão da tela que acabou de aparecer. "Série feita" e "Pular descanso"
-  // ocupam o mesmo lugar, e ninguém usa um logo depois do outro: ali a espera é maior.
-  const espera = ['feita', 'pularDescanso'].includes(b.dataset.act) ? 1200 : 350;
+  // ocupam o mesmo lugar, então a espera ali é maior.
+  const espera = { pularDescanso: 1200, feita: 600 }[b.dataset.act] ?? 350;
   if (tela.contains(b) && Date.now() - trocouEm < espera) return;
   ACOES[b.dataset.act](b.dataset.v ?? '', b);
 });

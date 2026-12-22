@@ -95,7 +95,7 @@ export function descanso(w, falta) {
       ${ex.feitas.length ? `<p class="registrada">Série ${ex.feitas.length} registrada: ${serieTxt(ex, ex.feitas.at(-1))}</p>` : ''}
       <div class="relogio"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90"/><circle id="anel" cx="100" cy="100" r="90" pathLength="1" style="stroke-dashoffset:${1 - falta / total}"/></svg><b id="falta" role="timer">${relogio(falta)}</b></div>
       <p class="seguir"><span>A seguir</span> ${esc(d.aSeguir)}</p></div>
-    <div class="base">${botao('pularDescanso', 'Pular descanso', { classe: 'cheio' })}
+    <div class="base">${botao('pularDescanso', 'Pular descanso', { classe: 'contorno' })}
       <div class="tres">${botao('mais30', '+30 s', { classe: 'texto', id: 'mais30' })}${w.podeDesfazer ? botao('desfazer', 'Desfazer última série', { classe: 'texto' }) : ''}</div></div></section>`;
 }
 
@@ -105,8 +105,8 @@ export function esforco(w) {
   return `<section class="treino">${topo(w)}
     <div class="meio"><p class="antes">${esc(ex.nome)}</p><h1 tabindex="-1">Como foi a última série?</h1>
     ${escolhas('esforco', [
-    { id: 'facil', nome: 'Fácil', sub: 'Daria para fazer mais 4 ou mais' },
-    { id: 'ponto', nome: 'No ponto', sub: ex.exigeLombar ? 'Daria para fazer mais umas 3' : 'Daria para fazer mais 1 a 3' },
+    { id: 'facil', nome: 'Fácil', sub: 'Daria para fazer outras 4 ou mais' },
+    { id: 'ponto', nome: 'No ponto', sub: ex.exigeLombar ? 'Daria para fazer outras 3' : 'Daria para fazer outras 1 a 3' },
     { id: 'limite', nome: 'No limite', sub: ex.exigeLombar ? 'Daria para fazer no máximo mais 2' : 'Não daria para fazer mais nenhuma' }])}</div>
     ${w.podeDesfazer ? `<div class="base">${botao('desfazer', 'Desfazer última série', { classe: 'texto' })}</div>` : ''}</section>`;
 }
