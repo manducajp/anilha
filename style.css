@@ -1,9 +1,10 @@
 :root{color-scheme:light dark;
 --fundo:#f1f2f3;--placa:#fff;--tinta:#17191c;--fraca:#565c63;--linha:#c9cdd1;--toque:#e2e5e8;--elo:#1a56ad;--aviso:#fff0d0;--aviso-t:#553700;--erro:#b0212b;
---cor:#17191c;--sobre:#fff;
+--cor:#17191c;--sobre:#fff;--sobre-disco:#fff;
 --SA:#c5343b;--IA:#1f5fbf;--SB:#e8b120;--SC:#1b7f50}
 @media(prefers-color-scheme:dark){:root{--fundo:#16181b;--placa:#212428;--tinta:#f0f1f2;--fraca:#a9afb6;--linha:#454b52;--toque:#2d3136;--elo:#8dbaf6;--aviso:#413110;--aviso-t:#ffe2a8;--erro:#ff938f;
---cor:#f0f1f2;--sobre:#16181b;--SA:#f25f58;--IA:#5297f7;--SB:#f0b91f;--SC:#33b475}}
+--cor:#f0f1f2;--sobre:#16181b;--sobre-disco:#16181b;--SA:#f25f58;--IA:#5297f7;--SB:#f0b91f;--SC:#33b475}}
+.SA,.IA,.SC{--sobre:var(--sobre-disco)}
 .SA{--cor:var(--SA)}.IA{--cor:var(--IA)}.SB{--cor:var(--SB);--sobre:#17191c}.SC{--cor:var(--SC)}
 
 *{box-sizing:border-box}
@@ -60,7 +61,7 @@ main:has(.disco-grande){overflow:hidden;position:relative;z-index:0}
 .base{margin-top:auto;padding-top:10px}
 
 /* Treino */
-.barra{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin:0 -10px}.barra p{margin:0;color:var(--fraca);font-variant-numeric:tabular-nums}.barra .texto{padding:8px 10px}
+.barra{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin:0 -10px}.barra p{margin:0;color:var(--fraca);font-variant-numeric:tabular-nums;text-align:center;line-height:1.2}.barra small{display:block}.barra .texto{padding:8px 10px}
 .trilho{display:flex;gap:4px;list-style:none;margin:0;padding:0}.trilho li{flex:1;height:6px;border-radius:3px;background:var(--linha)}
 .trilho .feito{background:var(--cor)}.trilho .atual{background:var(--tinta)}
 .treino{display:flex;flex-direction:column;flex:1}.meio{padding-top:14px;flex:1}
@@ -94,7 +95,7 @@ main:has(.disco-grande){overflow:hidden;position:relative;z-index:0}
 #anel{stroke:var(--cor);stroke-dasharray:1;transition:stroke-dashoffset .25s linear}
 .relogio b{position:absolute;inset:0;display:grid;place-items:center;font-size:min(6rem,26vw,15dvh);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .seguir{font-size:1.2rem;font-weight:650;margin:12px 0 0}.seguir span{display:block;font-size:.95rem;font-weight:400;color:var(--fraca)}
-.dois{display:grid;grid-template-columns:2fr 3fr;gap:10px}.descanso .base>.texto{width:100%;margin-top:2px}.base>.texto{width:100%}
+.base>.texto{width:100%}
 
 /* Listas */
 .lista,.linhas,.volume{list-style:none;margin:0 0 12px;padding:0}

@@ -1,8 +1,7 @@
 // Peças pequenas usadas por todas as telas. Só texto e HTML, sem estado.
+import { fmt } from './logic.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const fmt = n => n == null ? '' : String(Math.round(n * 100) / 100).replace('.', ',');
-// Campo vazio ou inválido vira null: quem decide o que fazer com isso é o store.
-export const ler = s => { const t = String(s).trim().replace(',', '.'); const n = Number(t); return t === '' || !Number.isFinite(n) ? null : n; };
+
 export const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
 export const dataCurta = d => d.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 export const relogio = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -11,9 +10,6 @@ export const serieTxt = (ex, s) => {
   return s.w ? `${fmt(s.w)} kg, ${r}` : r;
 };
 
-export const DORES = [
-  { id: 'sem', nome: 'Sem dor' }, { id: 'leve', nome: 'Leve' }, { id: 'moderada', nome: 'Moderada' }, { id: 'forte', nome: 'Forte' },
-];
 
 export const botao = (act, texto, { v = '', classe = '', id = '', extra = '' } = {}) =>
   `<button type="button" data-act="${act}"${v !== '' ? ` data-v="${esc(v)}"` : ''}${id ? ` id="${id}"` : ''}${classe ? ` class="${classe}"` : ''} ${extra}>${texto}</button>`;

@@ -1,5 +1,6 @@
 // Semana, Evolução, Mais e Ciência.
-import { esc, fmt, plural, dataCurta, botao } from './ui.js';
+import { esc, plural, dataCurta, botao } from './ui.js';
+import { fmt } from './logic.js';
 import { STUDIES } from './data.js';
 
 /* ---------- Semana ---------- */
@@ -11,7 +12,7 @@ export function semana(s, abertos) {
     <h2>Séries por músculo nesta semana</h2>
     <ul class="volume">${s.musculos.map(m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.nome)}</a><span class="num">${fmt(m.feitas)} de ${fmt(m.previstas)}</span>
       <div aria-hidden="true"><i style="width:${m.previstas / max * 100}%"></i><i class="feito" style="width:${m.feitas / max * 100}%"></i></div></li>`).join('')}</ul>
-    <p class="miudo">Cinza é o previsto; azul, o que você fez. Série indireta conta 0,5.</p>`;
+    <p class="miudo">Cinza é o previsto; azul, o que você fez. Quando o músculo só ajuda no exercício, cada série conta meia.</p>`;
 }
 
 /* ---------- Gráfico: uma série, um eixo, tabela ao lado ---------- */

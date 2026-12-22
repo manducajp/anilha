@@ -1,31 +1,31 @@
 // Treino, exercícios e referências. Para mudar o programa, edite este arquivo.
 const MW = 'https://musclewiki.com/pt-br/exercises';
 
-// Grupos seguem a divisão do MuscleWiki. meta = séries semanais (indiretas valem 0,5).
+// Grupos seguem a divisão do MuscleWiki.
 export const MUSCLES = {
-  peito:       { nome: 'Peito', meta: 10, url: `${MW}/chest` },
-  costas:      { nome: 'Dorsais e costas', meta: 10, url: `${MW}/lats` },
-  quadriceps:  { nome: 'Quadríceps', meta: 10, url: `${MW}/quads` },
-  posteriores: { nome: 'Posteriores da coxa', meta: 10, url: `${MW}/hamstrings` },
-  gluteos:     { nome: 'Glúteos', meta: 10, url: `${MW}/glutes` },
-  delt_ant:    { nome: 'Deltoide anterior', meta: 6, url: `${MW}/anterior-deltoid` },
-  delt_lat:    { nome: 'Deltoide lateral', meta: 6, url: `${MW}/shoulders` },
-  delt_post:   { nome: 'Deltoide posterior', meta: 6, url: `${MW}/shoulders` },
-  biceps:      { nome: 'Bíceps', meta: 6, url: `${MW}/biceps` },
-  triceps:     { nome: 'Tríceps', meta: 6, url: `${MW}/triceps` },
-  panturrilha: { nome: 'Panturrilhas', meta: 6, url: `${MW}/calves` },
-  abdomen:     { nome: 'Abdômen', meta: 4, url: `${MW}/abdominals` },
+  peito:       { nome: 'Peito', url: `${MW}/chest` },
+  costas:      { nome: 'Dorsais e costas', url: `${MW}/lats` },
+  quadriceps:  { nome: 'Quadríceps', url: `${MW}/quads` },
+  posteriores: { nome: 'Posteriores da coxa', url: `${MW}/hamstrings` },
+  gluteos:     { nome: 'Glúteos', url: `${MW}/glutes` },
+  delt_ant:    { nome: 'Deltoide anterior', url: `${MW}/anterior-deltoid` },
+  delt_lat:    { nome: 'Deltoide lateral', url: `${MW}/shoulders` },
+  delt_post:   { nome: 'Deltoide posterior', url: `${MW}/shoulders` },
+  biceps:      { nome: 'Bíceps', url: `${MW}/biceps` },
+  triceps:     { nome: 'Tríceps', url: `${MW}/triceps` },
+  panturrilha: { nome: 'Panturrilhas', url: `${MW}/calves` },
+  abdomen:     { nome: 'Abdômen', url: `${MW}/abdominals` },
 };
 
 // Como anotar a carga em cada tipo de equipamento; inc = aumento sugerido (editável no app).
 export const LOADS = {
-  barra:  { label: 'barra + anilhas', inc: 2 },
-  smith:  { label: 'soma das anilhas', inc: 2 },
-  halter: { label: 'cada halter', inc: 2, max: 20 },
-  um_halter: { label: 'um halter', inc: 2, max: 20 },
-  polia:  { label: 'marcação da pilha', inc: 2.5 },
-  maquina:{ label: 'marcação da máquina', inc: 5 },
-  corpo:  { label: 'carga extra (0 = só o corpo)', inc: 2 },
+  barra:  { label: 'some a barra e os discos', inc: 2 },
+  smith:  { label: 'some os discos dos dois lados', inc: 2 },
+  halter: { label: 'peso de cada halter', inc: 2, max: 20 },
+  um_halter: { label: 'peso do halter', inc: 2, max: 20 },
+  polia:  { label: 'número marcado na máquina', inc: 2.5 },
+  maquina:{ label: 'número marcado na máquina', inc: 5 },
+  corpo:  { label: 'só o peso extra, 0 se não usar', inc: 2 },
 };
 
 const PRESS = { peito: 1, triceps: .5, delt_ant: .5 };

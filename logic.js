@@ -1,6 +1,9 @@
 import { EX, LOADS, DAYS, OLD_DAYS } from './data.js';
 
+export const ESFORCOS = ['facil', 'ponto', 'limite'];
 export const round = n => Math.round(n * 100) / 100;
+export const fmt = n => n == null ? '' : String(round(n)).replace('.', ',');
+export const dataOk = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function weekStart(d = new Date()) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -11,14 +14,14 @@ export const temEx = id => typeof id === 'string' && Object.hasOwn(EX, id);
 export const slotEx = (slot, swaps) => temEx(swaps[slot.id]) ? swaps[slot.id] : slot.ex;
 // Só peso do corpo e halteres podem ser feitos com carga zero.
 export const aceitaZero = ex => ['corpo', 'halter'].includes(ex.carga);
-export const rirMin = exId => EX[exId].lombar ? 3 : 1;
+const rirMin = exId => EX[exId].lombar ? 3 : 1;
 
-// Dor "piorou": 2 pontos ou mais acima do treino anterior, 2 ou mais durante o último, ou 5+ hoje.
+// Quando a dor pede cuidado: 'hoje' (5 ou mais, ou 2 pontos acima do treino anterior),
+// 'anterior' (subiu 2 ou mais durante o último treino) ou null.
 export function painWorse(painNow, sessions) {
-  const last = sessions[sessions.length - 1];
-  if (painNow >= 5) return true;
-  if (!last) return false;
-  return painNow - last.painBefore >= 2 || (last.painAfter != null && last.painAfter - last.painBefore >= 2);
+  const last = sessions.at(-1);
+  if (painNow >= 5 || (last && painNow - last.painBefore >= 2)) return 'hoje';
+  return last?.painAfter != null && last.painAfter - last.painBefore >= 2 ? 'anterior' : null;
 }
 
 // Progressão dupla: só sobe a carga quando todas as séries chegam ao topo com a reserva mínima.
@@ -76,14 +79,14 @@ export function readBackup(raw) {
   const slots = new Set(DAYS.flatMap(d => d.slots.map(s => s.id)));
   const pick = (o, ok) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => ok(k, v)));
   const sessions = raw.sessions.map(s => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !(DAYS.some(d => d.id === s.day) || Object.hasOwn(OLD_DAYS, s.day)) || !Array.isArray(s.entries)) throw new Error('treino');
+    if (!dataOk(s.date) || !(DAYS.some(d => d.id === s.day) || Object.hasOwn(OLD_DAYS, s.day)) || !Array.isArray(s.entries)) throw new Error('treino');
     return {
       id: String(s.id), date: s.date, day: s.day,
       painBefore: num(s.painBefore, 0, 10) ? s.painBefore : 0, painAfter: num(s.painAfter, 0, 10) ? s.painAfter : null,
       entries: s.entries.filter(e => /^[A-Z]{2}\d{1,2}$/.test(e.slot) && temEx(e.ex) && Array.isArray(e.sets)).map(e => ({
         slot: e.slot, ex: e.ex,
         sets: e.sets.filter(x => num(x.w, 0, 2000) && num(x.r, 1, 1000)).map(x => ({ w: x.w, r: x.r, ...('rir' in x ? { rir: num(x.rir, 0, 4) ? x.rir : null } : {}) })),
-        ...(['facil', 'ponto', 'limite'].includes(e.esforco) ? { esforco: e.esforco } : {}),
+        ...(ESFORCOS.includes(e.esforco) ? { esforco: e.esforco } : {}),
       })),
     };
   }).sort((a, b) => a.date.localeCompare(b.date));
