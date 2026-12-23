@@ -411,6 +411,11 @@ teste('Marcas: só o que supera o histórico, na faixa, e nunca com dor', () => 
   igual(fim(60, 2).marcas, [], 'abaixo da faixa'); igual(fim(42, 8, { antes: 'leve' }).marcas, [], 'piorou antes'); igual(fim(42, 8, { depois: 'moderada' }).marcas, [], 'dor no fim');
   const p = fim(42, 8, { hist: [] }); igual([p.marcas, p.primeiro, p.day], [[], true, 'SA'], 'primeiro treino'); igual(fim(42, 8).primeiro, false);
 });
+teste('Última carga: a maior da última vez, em qualquer dia, sem contar o treino aberto', () => {
+  const { s } = banco({ sessions: [supino(3, 90, 6), sessao([{ slot: 'SC2', ex: 'supino_reto', sets: [{ w: 75, r: 8 }, { w: 80, r: 8 }, { w: 70, r: 8 }] }], { id: 'b', date: '2026-01-02', day: 'SC' })] });
+  s.start('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 80); serie(s, 85, 8); igual(s.workout().exercicio.ultimaCarga, 80, 'com série de hoje');
+  s.goTo('SA2'); igual(s.workout().exercicio.ultimaCarga, null, 'nunca feito'); s.finish('sem'); s.start('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 85, 'na vez seguinte');
+});
 teste('Descanso: próximo exercício com a carga sugerida', () => {
   const { s } = banco(); s.start('SA', 'sem'); s.setInput({ w: 40, r: 8 }); s.logSet();
   igual(s.workout().seguinte, { nome: 'Supino reto com barra', serie: 2, series: 3, w: 40 }); s.skipRest(); completar(s, 40, 8);

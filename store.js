@@ -217,6 +217,12 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
   const trocas = (slot, exId) => [...new Set([slot.ex, ...EX[slot.ex].alt, ...EX[exId].alt])].filter(i => i !== exId)
     .map(i => ({ id: i, nome: EX[i].nome, exigeLombar: !!EX[i].lombar, original: i === slot.ex }));
 
+  // Maior carga da última vez em que o exercício foi feito, em qualquer dia; null se nunca foi.
+  function ultimaCarga(exId) {
+    const e = st.sessions.flatMap(s => s.entries).findLast(x => x.ex === exId && x.sets.length);
+    return e ? Math.max(...e.sets.map(s => s.w)) : null;
+  }
+
   // Por que o exercício não pode ser trocado agora; '' se puder.
   const semTroca = (e, slot) => {
     const n = e.draft ? feitas(e.draft, slot).length : 0;
@@ -297,7 +303,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
         dorPiorou: painWorse(d.painBefore, st.sessions),
         exercicio: {
           slotId: slot.id, exId, nome: ex.nome, dica: ex.dica, nota: slot.nota ?? '', link: linkDe(exId), musculo: musculo(ex).nome,
-          exigeLombar: !!ex.lombar, tempo: !!ex.tempo, porLado: !!ex.porLado, cargaLabel: LOADS[ex.carga].label, passoCarga: passoCarga(st, exId),
+          exigeLombar: !!ex.lombar, tempo: !!ex.tempo, porLado: !!ex.porLado, cargaLabel: LOADS[ex.carga].label, ultimaCarga: ultimaCarga(exId), passoCarga: passoCarga(st, exId),
           series: slot.series, min: slot.min, max: slot.max, feitas: series.map(s => ({ w: s.w, r: s.r })), proximaSerie: series.length + 1,
           sugestao: { kind, texto, w }, entrada: entrada(st, slot, exId), trocas: trocas(slot, exId), semTroca: semTroca(st, slot),
         },

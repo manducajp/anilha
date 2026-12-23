@@ -36,12 +36,12 @@ export const escolhas = (act, itens) => `<div class="escolhas">${itens.map(i =>
   botao(act, `<b>${esc(i.nome)}</b>${i.sub ? `<span>${esc(i.sub)}</span>` : ''}`, { v: i.id })).join('')}</div>`;
 
 // Campo numérico com - e +. O mesmo desenho serve à tela de exercício e à correção.
-export function campo({ id, act, rotulo, nota = '', valor, menos, mais }) {
+export function campo({ id, act, rotulo, nota = '', ultima = '', valor, menos, mais }) {
   return `<div class="campo"><div class="passo">
       ${botao(act, '−', { v: '-1', id: `${id}-menos`, extra: `aria-label="${menos}"` })}
       <input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="?" value="${esc(valor)}" aria-describedby="${id}-erro">
       ${botao(act, '+', { v: '1', id: `${id}-mais`, extra: `aria-label="${mais}"` })}
-    </div><label for="${id}"><b>${rotulo}</b>${nota ? `<span>, ${esc(nota)}</span>` : ''}</label><p class="erro" id="${id}-erro" role="alert"></p></div>`;
+    </div><label for="${id}"><b>${rotulo}</b>${nota ? `<span>, ${esc(nota)}</span>` : ''}${ultima ? `<span class="ultima">Última carga: <b>${esc(ultima)}</b></span>` : ''}</label><p class="erro" id="${id}-erro" role="alert"></p></div>`;
 }
 export function mostrarErro(id, msg) {
   const el = document.getElementById(id), p = document.getElementById(`${id}-erro`);

@@ -66,7 +66,9 @@ function anilhas(ex, tocar) {
 
 export const rotuloFeita = w => w == null ? 'Informar a carga' : 'Série feita';
 
-const campoCarga = (id, act, ex, valor) => campo({ id, act, rotulo: 'Carga em kg', nota: ex.cargaLabel, valor: fmt(valor), menos: 'Diminuir a carga', mais: 'Aumentar a carga' });
+// Na primeira vez, o campo explica como anotar a carga; depois, mostra a da última vez. A explicação segue em "Como fazer".
+const campoCarga = (id, act, ex, valor) => campo({ id, act, rotulo: 'Carga em kg', nota: ex.ultimaCarga == null ? ex.cargaLabel : '',
+  ultima: ex.ultimaCarga == null ? '' : ex.ultimaCarga ? `${fmt(ex.ultimaCarga)} kg` : 'sem peso extra', valor: fmt(valor), menos: 'Diminuir a carga', mais: 'Aumentar a carga' });
 const campoReps = (id, act, ex, valor) => campo({ id, act, rotulo: ex.tempo ? 'Segundos feitos' : 'Repetições feitas', nota: `meta: ${ex.min} a ${ex.max}${ex.porLado ? ', de cada lado' : ''}`, valor: fmt(valor), menos: 'Diminuir', mais: 'Aumentar' });
 
 // extra: a pessoa pediu para registrar uma série além das previstas
@@ -168,7 +170,7 @@ export const folhaMenu = w => `${cabeca(w.dayNome)}
   ${botao('pedirEncerrar', 'Encerrar treino', { classe: 'contorno' })}${botao('pedirDescarte', 'Descartar treino', { classe: 'texto perigo' })}`;
 
 export const folhaComo = ex => `${cabeca(ex.nome)}${figura(ex.exId, 'lado')}
-  <p>${esc(ex.dica)}${ex.nota ? ` ${esc(ex.nota)}` : ''}</p><p class="miudo">Músculo principal: ${esc(ex.musculo.toLowerCase())}.${ex.exigeLombar ? ' Exige a lombar.' : ''}</p>
+  <p>${esc(ex.dica)}${ex.nota ? ` ${esc(ex.nota)}` : ''}</p><p class="miudo">Músculo principal: ${esc(ex.musculo.toLowerCase())}.${ex.exigeLombar ? ' Exige a lombar.' : ''} Como anotar a carga: ${esc(ex.cargaLabel)}.</p>
   <a class="contorno" href="${esc(ex.link)}" target="_blank" rel="noopener">Ver no MuscleWiki</a>
   ${botao('ajustar', 'Ajustar aumento de carga', { v: ex.exId, classe: 'texto' })}`;
 
