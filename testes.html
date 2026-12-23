@@ -404,6 +404,35 @@ teste('Evolução: melhor série por treino e apagar treino', () => {
   igual(s.exerciseHistory('prancha'), { unidade: 's', pontos: [{ data: '2025-12-29', valor: 30, reps: 30 }] }); igual(s.exerciseHistory('nada').pontos, []);
   const ids = s.progress().sessoes.map(x => x.id); igual(new Set(ids).size, 2, 'ids repetidos são separados'); s.deleteSession(ids[0]); igual(s.progress().sessoes.map(x => x.data), ['2025-12-29']);
 });
+teste('Marcas: só o que supera o histórico, na faixa, e nunca com dor', () => {
+  const fim = (w, r, { antes = 'sem', depois = 'sem', hist = [supino(3, 40, 8)] } = {}) => { const { s } = banco({ sessions: hist }); s.start('SA', antes); serie(s, w, r); return s.finish(depois); };
+  const nova = [{ nome: 'Supino reto com barra', tempo: false, w: 42, r: 8 }];
+  igual(fim(42, 8).marcas, nova, 'mais carga'); igual(fim(40, 9).marcas.length, 1, 'mais repetições'); igual(fim(40, 8).marcas, [], 'empate'); igual(fim(38, 12).marcas, [], 'menos carga');
+  igual(fim(60, 2).marcas, [], 'abaixo da faixa'); igual(fim(42, 8, { antes: 'leve' }).marcas, [], 'piorou antes'); igual(fim(42, 8, { depois: 'moderada' }).marcas, [], 'dor no fim');
+  const p = fim(42, 8, { hist: [] }); igual([p.marcas, p.primeiro, p.day], [[], true, 'SA'], 'primeiro treino'); igual(fim(42, 8).primeiro, false);
+});
+teste('Descanso: próximo exercício com a carga sugerida', () => {
+  const { s } = banco(); s.start('SA', 'sem'); s.setInput({ w: 40, r: 8 }); s.logSet();
+  igual(s.workout().seguinte, { nome: 'Supino reto com barra', serie: 2, series: 3, w: 40 }); s.skipRest(); completar(s, 40, 8);
+});
+teste('Evolução: cartões do mais recente ao mais antigo, com a melhor série', () => {
+  const { s } = banco({ sessions: [supino(2, 40, 8), sessao([{ slot: 'SA2', ex: 'puxada', sets: [{ w: 45, r: 6 }, { w: 45, r: 9 }] }, { slot: 'SA6', ex: 'prancha', sets: series(1, 0, 30) }], { id: 'b', date: '2026-01-02', day: 'SC' })] });
+  igual(s.cartoes(), [{ id: 'puxada', day: 'SC', nome: 'Puxada alta', tempo: false, melhor: { w: 45, r: 9 }, valores: [45] }, { id: 'prancha', day: 'SC', nome: 'Prancha', tempo: true, melhor: { w: 0, r: 30 }, valores: [30] }, { id: 'supino_reto', day: 'SA', nome: 'Supino reto com barra', tempo: false, melhor: { w: 40, r: 8 }, valores: [40] }]);
+  igual(banco().s.cartoes(), []);
+});
+teste('Mural: 12 semanas, com o treino antigo na linha vaga', () => {
+  const { s } = banco({ sessions: [supino(1, 40, 8), sessao(supino(1, 40, 8).entries, { id: 'c', date: '2026-01-02', day: 'IB' }), sessao(supino(1, 40, 8).entries, { id: 'd', date: '2026-01-05' })] }), m = s.mural();
+  igual(m.semanas.length, 12); igual(m.semanas.slice(-2), [['SA', null, null, 'antigo'], ['SA', null, null, null]]); igual([m.total, m.desde], [3, '2025-12-29']); igual(m.semanas[0], [null, null, null, null]);
+  igual(banco().s.mural().desde, null);
+});
+teste('Desenhos e mapa: todo grupo tem forma e todo desenho existe', async () => {
+  const { DESENHOS, corpo } = await import('./figuras.js'), { MUSCLES } = await import('./data.js');
+  for (const g of Object.keys(MUSCLES)) certo(corpo({ [g]: 1 }).includes('--v:100%'), `sem forma: ${g}`);
+  for (const id of DESENHOS) { certo(EX[id], id); for (const n of [1, 2]) certo((await fetch(`desenhos/${id}-${n}.svg`)).ok, `${id}-${n}`); }
+  const sw = await (await fetch('sw.js')).text(), lista = new Function(`${sw.split('self.addEventListener')[0]};return FILES`)();
+  for (const id of DESENHOS) for (const n of [1, 2]) certo(lista.includes(`desenhos/${id}-${n}.svg`), `fora do sw: ${id}`);
+  for (const f of lista) certo((await fetch(f)).ok, `sw: ${f}`);
+});
 teste('Ajustes: valida aumento e link', () => {
   const { s } = banco(); igual(s.settings('puxada'), { nome: 'Puxada alta', incremento: 2.5, link: '' });
   for (const v of [{ incremento: '0' }, { incremento: '51' }, { incremento: 'x' }, { incremento: 2, link: 'javascript:alert(1)' }, { incremento: 2, link: 'http://x.y' }]) igual(s.saveSettings('puxada', v).ok, false);

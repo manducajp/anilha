@@ -21,6 +21,9 @@ export function avisar() {
   } catch { /* sem som */ }
 }
 
+// Toque curto de confirmação. Só existe no Android.
+export function toque() { try { navigator.vibrate?.(12); } catch { /* sem vibração */ } }
+
 let querLigada = false;
 export async function telaLigada(sim) {
   querLigada = sim;

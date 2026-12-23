@@ -1,7 +1,8 @@
 // Telas do treino, na ordem em que aparecem. Cada função recebe dados do store e devolve HTML.
 import { DOR } from './store.js';
 import { fmt } from './logic.js';
-import { esc, plural, relogio, serieTxt, botao, escolhas, campo } from './ui.js';
+import { esc, plural, relogio, serieTxt, marcaTxt, botao, escolhas, campo, icone } from './ui.js';
+import { figura } from './figuras.js';
 
 /* ---------- Início ---------- */
 // dia: {id, nome, foco, dia, exercicios, series}; escolhido: a pessoa tocou em outro dia
@@ -20,7 +21,7 @@ export function inicio(h, dia, escolhido) {
     antes = h.feitoHoje ? 'Feito hoje. Bom descanso.' : 'Já feito nesta semana'; acao = botao('comecar', 'Treinar de novo', { v: dia.id, classe: 'contorno' });
   }
   return `<section class="inicio ${esc(dia.id)}">
-    <div class="disco-grande" aria-hidden="true"></div>
+    <div class="luz" aria-hidden="true"></div><div class="disco-grande" aria-hidden="true"></div>
     <div class="abertura">${antes ? `<p>${esc(antes)}</p>` : ''}<h1 tabindex="-1">${esc(titulo)}</h1>
       ${antes ? '' : `<p class="proximo">Próximo: ${esc(dia.nome)}, ${esc(dia.dia.toLowerCase())}</p>`}
       ${dia.foco ? `<p>${esc(dia.foco)}</p>` : ''}<p>${linha}</p></div>
@@ -28,7 +29,7 @@ export function inicio(h, dia, escolhido) {
     ${acao}
     ${h.emAndamento ? '' : `<h2 id="outro">Escolher outro dia</h2>
     <div class="dias" role="group" aria-labelledby="outro">${h.dias.map(d => botao('dia',
-      `<i class="disco ${esc(d.id)}" aria-hidden="true">${d.feito ? '✓' : ''}</i><b>${esc(d.curto)}</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
+      `<i class="disco ${esc(d.id)}${d.feito ? ' ok' : ''}" aria-hidden="true">${d.feito ? '✓' : ''}</i><b>${esc(d.curto)}</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
       { v: d.id, id: `dia-${d.id}`, extra: `aria-pressed="${d.id === dia.id}"` })).join('')}</div>`}
   </section>`;
 }
@@ -45,17 +46,20 @@ export const avisoDor = quando => `<section class="pergunta">
   <div class="base">${botao('avisoVisto', 'Entendi, treinar leve', { classe: 'cheio' })}${botao('pedirDescarte', 'Não treinar hoje', { classe: 'texto' })}</div></section>`;
 
 /* ---------- Moldura do treino ---------- */
-const topo = w => `<header class="barra">${botao('pausar', 'Pausar', { classe: 'texto', extra: 'aria-label="Pausar, o treino fica guardado"' })}
-    <p>Exercício ${w.indice + 1} de ${w.total}${w.iniciado ? `<small>Iniciado ${w.iniciado}</small>` : ''}</p>${botao('menu', 'Menu', { classe: 'texto', id: 'menu' })}</header>
+const topo = w => `<header class="barra">${botao('pausar', `${icone('pausar')}Pausar`, { classe: 'tecla', extra: 'aria-label="Pausar, o treino fica guardado"' })}
+    <p>Exercício ${w.indice + 1} de ${w.total}${w.iniciado ? `<small>Iniciado ${w.iniciado}</small>` : ''}</p>${botao('menu', 'Menu', { classe: 'tecla', id: 'menu' })}</header>
   <ol class="trilho" aria-hidden="true">${w.lista.map(l => `<li class="${l.estado}"></li>`).join('')}</ol>`;
 
 /* ---------- Exercício ---------- */
-function anilhas(ex) {
+// Cada série feita é uma anilha na barra. tocar: dá para corrigir a série tocando nela.
+function anilhas(ex, tocar) {
   const n = Math.max(ex.series, ex.feitas.length);
-  return `<div class="series">${Array.from({ length: n }, (_, i) => {
+  return `<div class="series"${tocar ? '' : ' aria-hidden="true"'}>${Array.from({ length: n }, (_, i) => {
     const s = ex.feitas[i];
-    if (!s) return `<i class="${i === ex.feitas.length ? 'agora' : ''}" aria-hidden="true">${i + 1}</i>`;
-    return botao('corrigir', `${s.w ? `<b>${fmt(s.w)}</b>` : ''}<span>${ex.tempo ? `${s.r} s` : `×${s.r}`}</span>`,
+    if (!s) return `<i class="${tocar && i === ex.feitas.length ? 'agora' : ''}" aria-hidden="true">${i + 1}</i>`;
+    const dentro = `${s.w ? `<b>${fmt(s.w)}</b>` : ''}<span>${ex.tempo ? `${s.r} s` : `×${s.r}`}</span>`;
+    if (!tocar) return `<i class="feita">${dentro}</i>`;
+    return botao('corrigir', dentro,
       { v: String(i), id: `serie-${i}`, extra: `aria-label="Série ${i + 1}: ${serieTxt(ex, s)}. Corrigir"` });
   }).join('')}</div>`;
 }
@@ -68,47 +72,53 @@ const campoReps = (id, act, ex, valor) => campo({ id, act, rotulo: ex.tempo ? 'S
 // extra: a pessoa pediu para registrar uma série além das previstas
 export function exercicio(w, extra) {
   const ex = w.exercicio, completo = ex.feitas.length >= ex.series;
+  const qual = extra ? 'Série extra' : completo ? 'Séries completas' : `Série ${ex.feitas.length + 1} de ${ex.series}`;
+  // A sugestão aparece antes da primeira série; o aviso de dor, em todas.
+  const frase = !completo && (!ex.feitas.length || ex.sugestao.kind === 'pain') ? ` ${esc(ex.sugestao.texto)}.` : '';
   const alto = `<section class="treino">${topo(w)}
     <div class="meio">
       <h1 tabindex="-1">${esc(ex.nome)}</h1>
-      <div class="qual"><p>${extra ? 'Série extra' : completo ? 'Séries completas' : `Série ${ex.feitas.length + 1} de ${ex.series}`}</p>${anilhas(ex)}</div>
-      ${ex.feitas.length ? '<p class="miudo">Toque em uma série feita para corrigir.</p>' : ''}`;
+      ${figura(ex.exId)}
+      ${anilhas(ex, true)}
+      <p class="frase"><b>${qual}.</b>${frase}</p>
+      ${ex.feitas.length === 1 || completo ? '<p class="miudo">Toque em uma série feita para corrigir.</p>' : ''}`;
   if (completo && !extra) return `${alto}</div>
     <div class="base">${botao('seguir', 'Seguir treino', { classe: 'cheio' })}${botao('abrirExtra', 'Registrar série extra', { classe: 'texto' })}</div></section>`;
   return `${alto}
-      ${ex.feitas.length && ex.sugestao.kind !== 'pain' ? '' : `<p class="frase">${esc(ex.sugestao.texto)}.</p>`}
       ${w.indice === 0 && !ex.feitas.length ? '<p class="miudo">Antes, faça 2 séries leves para aquecer.</p>' : ''}
       ${!ex.exigeLombar ? '' : w.dorPiorou ? '<p class="aviso">Exige a lombar. Hoje, prefira trocar. Se fizer, pare com 3 repetições sobrando.</p>' : '<p class="miudo">Exige a lombar: pare com 3 repetições sobrando.</p>'}
       ${campoCarga('w', 'mudarW', ex, ex.entrada.w)}
       ${campoReps('r', 'mudarR', ex, ex.entrada.r)}
     </div>
     <div class="base">${botao('feita', rotuloFeita(ex.entrada.w), { classe: 'cheio', id: 'feita' })}
-      ${extra ? botao('fecharExtra', 'Cancelar série extra', { classe: 'texto' }) : `<div class="tres">${botao('como', 'Como fazer', { classe: 'texto', id: 'como' })}${botao('trocar', 'Trocar', { classe: 'texto', id: 'trocar', extra: 'aria-label="Trocar exercício"' })}${botao('pular', 'Pular', { classe: 'texto', extra: 'aria-label="Pular exercício"' })}</div>`}</div>
+      ${extra ? botao('fecharExtra', 'Cancelar série extra', { classe: 'texto' }) : `<div class="tres">${botao('como', 'Como fazer', { classe: 'tecla', id: 'como' })}${botao('trocar', `${icone('trocar')}Trocar`, { classe: 'tecla', id: 'trocar', extra: 'aria-label="Trocar exercício"' })}${botao('pular', `${icone('pular')}Pular`, { classe: 'tecla', extra: 'aria-label="Pular exercício"' })}</div>`}</div>
   </section>`;
 }
 
 /* ---------- Descanso ---------- */
+// A borda da anilha: vazio vai de 0 (cheia) a 1.
+const anel = vazio => `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle id="anel" cx="100" cy="100" r="88" pathLength="1" style="stroke-dashoffset:${vazio}"/><circle class="sulco" cx="100" cy="100" r="95"/><circle class="sulco" cx="100" cy="100" r="81"/></svg>`;
 export function descanso(w, falta) {
-  const d = w.descanso, ex = w.exercicio, total = Math.max(d.total, 1);
+  const d = w.descanso, ex = w.exercicio, total = Math.max(d.total, 1), seg = w.seguinte;
   return `<section class="treino descanso">${topo(w)}
     <div class="meio"><h1 tabindex="-1">Descanso</h1>
-      ${ex.feitas.length ? `<p class="registrada">Série ${ex.feitas.length} registrada: ${serieTxt(ex, ex.feitas.at(-1))}</p>` : ''}
-      <div class="relogio"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90"/><circle id="anel" cx="100" cy="100" r="90" pathLength="1" style="stroke-dashoffset:${1 - falta / total}"/></svg><b id="falta" role="timer">${relogio(falta)}</b></div>
-      <p class="seguir"><span>A seguir</span> ${esc(d.aSeguir)}</p></div>
+      ${ex.feitas.length ? `<p class="registrada">Série ${ex.feitas.length} registrada: ${serieTxt(ex, ex.feitas.at(-1))}</p>${anilhas(ex)}` : ''}
+      <div class="relogio">${anel(1 - falta / total)}<b id="falta" role="timer">${relogio(falta)}</b></div>
+      ${seg ? `<div class="cartao seguir"><p><span>A seguir, série ${seg.serie} de ${seg.series}</span><b>${esc(seg.nome)}</b></p>${seg.w ? `<strong>${fmt(seg.w)} kg</strong>` : ''}</div>` : ''}</div>
     <div class="base">${botao('pularDescanso', 'Pular descanso', { classe: 'contorno' })}
-      <div class="tres">${botao('mais30', '+30 s', { classe: 'texto', id: 'mais30' })}${w.podeDesfazer ? botao('desfazer', 'Desfazer última série', { classe: 'texto' }) : ''}</div></div></section>`;
+      <div class="tres">${botao('mais30', '+30 s', { classe: 'tecla', id: 'mais30' })}${w.podeDesfazer ? botao('desfazer', `${icone('desfazer')}Desfazer última série`, { classe: 'tecla' }) : ''}</div></div></section>`;
 }
 
 /* ---------- Como foi? ---------- */
 export function esforco(w) {
   const ex = w.exercicio;
   return `<section class="treino">${topo(w)}
-    <div class="meio"><p class="antes">${esc(ex.nome)}</p><h1 tabindex="-1">Como foi a última série?</h1>
+    <div class="meio"><p class="antes">${esc(ex.nome)}</p><h1 tabindex="-1">Como foi a última série?</h1>${anilhas(ex)}
     ${escolhas('esforco', [
     { id: 'facil', nome: 'Fácil', sub: 'Daria para fazer outras 4 ou mais' },
     { id: 'ponto', nome: 'No ponto', sub: ex.exigeLombar ? 'Daria para fazer outras 3' : 'Daria para fazer outras 1 a 3' },
     { id: 'limite', nome: 'No limite', sub: ex.exigeLombar ? 'Daria para fazer no máximo mais 2' : 'Não daria para fazer mais nenhuma' }])}</div>
-    ${w.podeDesfazer ? `<div class="base">${botao('desfazer', 'Desfazer última série', { classe: 'texto' })}</div>` : ''}</section>`;
+    ${w.podeDesfazer ? `<div class="base">${botao('desfazer', `${icone('desfazer')}Desfazer última série`, { classe: 'tecla' })}</div>` : ''}</section>`;
 }
 
 /* ---------- Fim ---------- */
@@ -128,7 +138,7 @@ export function fim(w) {
 function proximaVez(r) {
   if (r.dor) return `<h2>Na próxima vez, vá mais leve</h2>
     <p>${r.dor === 'subiu' ? 'A dor na lombar aumentou neste treino.' : 'A lombar terminou com dor.'} Se ela não melhorar, procure avaliação.</p>`;
-  const cargas = (titulo, itens) => itens.length ? `<h2>${titulo}</h2><ul class="linhas">${itens.map(s => `<li><b>${esc(s.nome)}</b><span class="num">${fmt(s.de)} → ${fmt(s.para)} kg</span></li>`).join('')}</ul>` : '';
+  const cargas = (titulo, itens) => itens.length ? `<h2>${titulo}</h2><ul class="cartao marcas">${itens.map(s => `<li><b>${esc(s.nome)}</b><strong><span class="so-leitor">de ${fmt(s.de)} para ${fmt(s.para)} kg</span><span aria-hidden="true">${fmt(s.de)} <i>→</i> ${fmt(s.para)} kg</span></strong></li>`).join('')}</ul>` : '';
   const nomes = (titulo, itens) => itens.length ? `<h2>${titulo}</h2><p>${itens.map(esc).join(', ')}</p>` : '';
   const mudam = cargas('Na próxima vez, suba', r.sobem) + cargas('Na próxima vez, reduza', r.reduzem)
     + nomes('Troque por uma versão mais leve', r.trocar) + nomes('Mantenha a carga e termine com mais folga', r.limite);
@@ -137,8 +147,12 @@ function proximaVez(r) {
   return mudam + (r.buscarReps ? `<p>Nos outros exercícios, ${resto}</p>` : '');
 }
 
+const MARCAS = 3; // mais que isso vira lista, não destaque
 export const resumo = (r, backupAtrasado) => `<section class="pergunta">
-  <h1 tabindex="-1">Treino salvo</h1><p class="grande">${r.series} de ${r.total} séries feitas</p>
+  <div class="luz" aria-hidden="true"></div><h1 tabindex="-1">Treino salvo</h1>
+  <div class="relogio final${r.series >= r.total ? ' inteiro' : ''}">${anel(1 - Math.min(1, r.series / r.total))}<b>${r.series}<small>de ${r.total} séries</small></b></div>
+  ${r.primeiro && !r.dor ? '<p class="centro">Este é o seu ponto de partida. As próximas marcas saem daqui.</p>' : ''}
+  ${r.marcas.length ? `<h2>${r.marcas.length === 1 ? 'Sua melhor marca' : 'Suas melhores marcas'}</h2><ul class="cartao marcas">${r.marcas.slice(0, MARCAS).map(m => `<li><b>${esc(m.nome)}</b><strong>${marcaTxt(m)}</strong></li>`).join('')}</ul>${r.marcas.length > MARCAS ? `<p class="miudo">E mais ${r.marcas.length - MARCAS} em Evolução.</p>` : ''}` : ''}
   ${proximaVez(r)}
   <div class="base">${botao('fecharResumo', 'Concluir', { classe: 'cheio' })}
   ${backupAtrasado ? botao('irBackup', 'Fazer backup dos treinos', { classe: 'texto' }) : ''}</div></section>`;
@@ -153,7 +167,7 @@ export const folhaMenu = w => `${cabeca(w.dayNome)}
   <ul class="lista">${w.lista.map(l => `<li>${botao('irPara', `<b>${esc(l.nome)}</b><span>${[ESTADO(l), `${l.feitas} de ${l.series}`].filter(Boolean).join(', ')}</span>`, { v: l.slotId, extra: l.estado === 'atual' ? 'aria-current="step"' : '' })}</li>`).join('')}</ul>
   ${botao('pedirEncerrar', 'Encerrar treino', { classe: 'contorno' })}${botao('pedirDescarte', 'Descartar treino', { classe: 'texto perigo' })}`;
 
-export const folhaComo = ex => `${cabeca(ex.nome)}
+export const folhaComo = ex => `${cabeca(ex.nome)}${figura(ex.exId, 'lado')}
   <p>${esc(ex.dica)}${ex.nota ? ` ${esc(ex.nota)}` : ''}</p><p class="miudo">Músculo principal: ${esc(ex.musculo.toLowerCase())}.${ex.exigeLombar ? ' Exige a lombar.' : ''}</p>
   <a class="contorno" href="${esc(ex.link)}" target="_blank" rel="noopener">Ver no MuscleWiki</a>
   ${botao('ajustar', 'Ajustar aumento de carga', { v: ex.exId, classe: 'texto' })}`;

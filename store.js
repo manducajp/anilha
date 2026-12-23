@@ -137,6 +137,10 @@ function tirarSerie(d, slot, i) {
   return serie;
 }
 
+// Compara duas séries: vale mais a de maior carga; com a mesma carga, a de mais repetições (ou segundos).
+const supera = (a, b) => a.w > b.w || (a.w === b.w && a.r > b.r);
+const melhorSerie = sets => sets.reduce((a, b) => supera(b, a) ? b : a);
+
 function validar(ex, w, r) {
   if (w === null) return nao('Informe a carga em kg para registrar a série.', 'w');
   if (w === 0 && !aceitaZero(ex)) return nao('A carga precisa ser maior que zero.', 'w');
@@ -298,6 +302,8 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
           sugestao: { kind, texto, w }, entrada: entrada(st, slot, exId), trocas: trocas(slot, exId), semTroca: semTroca(st, slot),
         },
         descanso: d.passo === 'descanso' ? { ...d.descanso, aSeguir: seg ? `${EX[exDe(st, seg)].nome}, série ${feitas(d, seg).length + 1} de ${seg.series}` : 'Fim do treino' } : null,
+        // O que vem depois do descanso, com a carga já sugerida (null se ainda não houver).
+        seguinte: seg ? { nome: EX[exDe(st, seg)].nome, serie: feitas(d, seg).length + 1, series: seg.series, w: entrada(st, seg, exDe(st, seg)).w } : null,
         lista: dia.slots.map(s => ({
           slotId: s.id, nome: EX[exDe(st, s)].nome, feitas: feitas(d, s).length, series: s.series, semResposta: semResposta(d, s),
           estado: s === slot && d.passo !== 'fim' ? 'atual' : completo(d, s) ? 'feito' : d.pulados.includes(s.id) ? 'pulado' : 'pendente',
@@ -401,6 +407,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
         const dor = DOR.find(x => x.id === dorId), entries = comSeries(d.entries), dia = dayOf(d.day);
         if (!dor) return nao('Diga como terminou a lombar.');
         if (!entries.length) return nao('Nenhuma série registrada. Para sair, descarte o treino.');
+        const antes = novo.sessions.slice(), treinoLeve = !!painWorse(d.painBefore, antes);
         novo.sessions.push({ id: d.id, date: d.date, day: d.day, painBefore: d.painBefore, painAfter: dor.valor, entries });
         novo.sessions.sort((a, b) => a.date.localeCompare(b.date));
         novo.draft = null;
@@ -408,8 +415,18 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
           ok: true, series: entries.reduce((a, e) => a + e.sets.length, 0), total: dia.slots.reduce((a, s) => a + s.series, 0),
           dor: painWorse(dor.valor, novo.sessions) ? dor.valor > d.painBefore ? 'subiu' : 'alta' : null,
           sobem: [], reduzem: [], trocar: [], limite: [], buscarReps: false,
+          day: d.day, primeiro: !antes.length, marcas: [],
         };
         if (r.dor) return r;
+        // Marca nova: supera tudo o que já foi feito no exercício, com o mínimo de repetições da faixa.
+        // Em dia de dor não há marcas, para não premiar carga quando a orientação era ir leve.
+        if (!treinoLeve) for (const e of entries) {
+          const slot = slotById(e.slot), velhas = antes.flatMap(s => s.entries.filter(x => x.ex === e.ex).flatMap(x => x.sets));
+          const validas = e.sets.filter(s => slot && s.r >= slot.min);
+          if (!velhas.length || !validas.length) continue;
+          const m = melhorSerie(validas);
+          if (supera(m, melhorSerie(velhas))) r.marcas.push({ nome: EX[e.ex].nome, tempo: !!EX[e.ex].tempo, w: m.w, r: m.r });
+        }
         for (const e of entries) {
           const slot = slotById(e.slot), { nome } = EX[e.ex];
           if (!slot) continue; // saiu do programa
@@ -428,7 +445,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
     week() {
       const plano = plannedVolume(st.swaps), feito = doneVolume(st.sessions, weekStart(hoje()));
       return {
-        musculos: Object.entries(MUSCLES).map(([k, m]) => ({ nome: m.nome, url: m.url, feitas: feito[k] || 0, previstas: plano[k] || 0 })),
+        musculos: Object.entries(MUSCLES).map(([k, m]) => ({ id: k, nome: m.nome, url: m.url, feitas: feito[k] || 0, previstas: plano[k] || 0 })),
         dias: DAYS.map(d => ({
           id: d.id, dia: d.dia, nome: d.nome, foco: d.foco ?? '',
           exercicios: d.slots.map(s => { const id = slotEx(s, st.swaps), ex = EX[id]; return { slotId: s.id, exId: id, nome: ex.nome, musculo: musculo(ex).nome, faixa: faixa(s, ex), trocas: trocas(s, id), semTroca: semTroca(st, s) }; }),
@@ -454,6 +471,32 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
           return { data, valor: comCarga ? m.w : m.r, reps: m.r };
         }),
       };
+    },
+    // Um cartão por exercício já feito, do mais recente para o mais antigo.
+    cartoes() {
+      const vistos = new Map();
+      for (const s of st.sessions.slice().reverse()) for (const e of s.entries) if (e.sets.length && !vistos.has(e.ex)) vistos.set(e.ex, s.day);
+      return [...vistos].map(([id, day]) => ({
+        id, day, nome: EX[id].nome, tempo: !!EX[id].tempo,
+        melhor: melhorSerie(st.sessions.flatMap(s => s.entries.filter(e => e.ex === id).flatMap(e => e.sets))),
+        valores: this.exerciseHistory(id).pontos.map(p => p.valor),
+      }));
+    },
+    // As últimas semanas, da mais antiga para a atual; cada uma diz que treinos foram feitos.
+    // Treino de dia que saiu do programa aparece como "antigo" na linha que ficou vaga.
+    mural(n = 12) {
+      const x = hoje(), porSemana = new Map();
+      for (const s of st.sessions) {
+        const k = weekStart(new Date(`${s.date}T12:00`));
+        porSemana.set(k, (porSemana.get(k) ?? new Set()).add(s.day));
+      }
+      const semanas = Array.from({ length: n }, (_, i) => {
+        const feitos = porSemana.get(weekStart(new Date(x.getFullYear(), x.getMonth(), x.getDate() - 7 * (n - 1 - i)))) ?? new Set();
+        const dias = DAYS.map(d => feitos.has(d.id) ? d.id : null);
+        for (const id of feitos) if (!dayOf(id) && dias.includes(null)) dias[dias.lastIndexOf(null)] = 'antigo';
+        return dias;
+      });
+      return { semanas, total: st.sessions.length, desde: st.sessions[0]?.date ?? null };
     },
     deleteSession: id => mudar(novo => { novo.sessions = novo.sessions.filter(s => s.id !== id); }),
 

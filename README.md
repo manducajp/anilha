@@ -13,7 +13,10 @@ Aplicativo de musculação para o celular. Mostra um exercício por vez, registr
 | `store.js` | Estado e gravação na chave `anilha` do `localStorage`; única porta para os dados |
 | `app.js` | Escolhe a tela, desenha e encaminha os toques e o botão voltar |
 | `telas-treino.js`, `telas-dados.js` | HTML das telas |
-| `ui.js`, `aparelho.js` | Peças de tela; som, vibração e tela ligada |
+| `ui.js`, `aparelho.js` | Peças de tela e ícones; som, vibração e tela ligada |
+| `figuras.js`, `corpo-formas.js` | Desenho do exercício e mapa do corpo; contornos do mapa |
+| `desenhos/` | Duas poses por exercício, em SVG (CC BY-SA 4.0) |
+| `fontes/`, `licencas/` | Letra dos números e títulos; licenças do que veio de fora |
 | `style.css`, `index.html`, `icons/`, `manifest.webmanifest` | Aparência e instalação |
 | `sw.js` | Cópia dos arquivos para uso sem internet |
 | `testes.html` | Testes das regras e do estado |
@@ -21,6 +24,17 @@ Aplicativo de musculação para o celular. Mostra um exercício por vez, registr
 ## Mudar o treino
 
 Edite `DAYS` em `data.js`. Cada linha é `s(id, exercício, séries, mínimo, máximo, descanso em segundos)`. O exercício precisa existir em `EX`. Não reaproveite o `id` de uma linha para outro exercício: o histórico é ligado a ele. Se tirar um dia, ponha o nome dele em `OLD_DAYS`.
+
+## Desenho de um exercício
+
+Ponha `id-1.svg` e `id-2.svg` em `desenhos/`, só com o traço e sem fundo, e inclua o `id` em `DESENHOS`, em `figuras.js` e em `sw.js`. Antes, confira se as poses combinam com a dica do exercício. Sem desenho, a tela mostra o músculo no mapa do corpo.
+
+## Créditos
+
+- Desenhos: [Everkinetic](https://github.com/everkinetic/data), de Greg Priday, CC BY-SA 4.0. Veja `desenhos/LICENCA.md`.
+- Mapa do corpo: [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter), MIT.
+- Ícones: [Phosphor](https://github.com/phosphor-icons/core), MIT.
+- Letra: [Barlow](https://github.com/jpt/barlow), OFL 1.1.
 
 ## Testar
 
