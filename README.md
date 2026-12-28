@@ -19,7 +19,7 @@ Aplicativo de musculação para o celular. Abre o treino em uma lista, deixa faz
 | `fontes/`, `licencas/` | Letra dos números e títulos; licenças do que veio de fora |
 | `style.css`, `index.html`, `icons/`, `manifest.webmanifest` | Aparência e instalação |
 | `sw.js` | Cópia dos arquivos para uso sem internet |
-| `testes.html` | Testes das regras e do estado |
+| `testes.html` | Testes das regras, do estado e dos toques principais |
 
 ## Mudar o treino
 
@@ -35,6 +35,7 @@ Ponha `id-1.svg` e `id-2.svg` em `desenhos/`, só com o traço e sem fundo, e in
 - Mapa do corpo: [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter), MIT.
 - Ícones: [Phosphor](https://github.com/phosphor-icons/core), MIT.
 - Letra: [Barlow](https://github.com/jpt/barlow), OFL 1.1.
+- Curvas de movimento: [skills de Emil Kowalski](https://github.com/emilkowalski/skills), MIT.
 
 ## Testar
 
