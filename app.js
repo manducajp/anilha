@@ -78,7 +78,7 @@ function desenhar() {
   nav.innerHTML = Object.entries(SECOES).map(([k, n]) => botao('secao', `${icone(k === secao ? `${k}_on` : k)}<span>${n}</span>`, { v: k, extra: k === secao ? 'aria-current="page"' : '' })).join('');
   if (mudou) {
     const primeira = chave === '';
-    chave = nova; trocouEm = Date.now();
+    chave = nova; trocouEm = Date.now(); recado.hidden = true; // o recado era da tela anterior
     if (!primeira) { scrollTo(0, 0); tela.querySelector('h1')?.focus({ preventScroll: true }); }
   } else if (dentro) (document.getElementById(focoId) || tela.querySelector('h1'))?.focus({ preventScroll: true });
   telaLigada(!!treino);
@@ -251,7 +251,7 @@ const ACOES = {
   encerrarAssim: () => { ui.encerrarAssim = true; desenhar(); },
   voltarTreino: () => deuCerto(store.voltarAoTreino()),
   pedirDescarte: () => {
-    const fazer = () => { if (!deuCerto(store.discard(), 'Treino descartado')) return; sairDoTreino(); desenhar(); };
+    const fazer = () => { if (!deuCerto(store.discard())) return; sairDoTreino(); desenhar(); avisarNaTela('Treino descartado'); };
     // Sem série feita não há o que perder, então não há o que confirmar.
     if (treino.lista.every(l => !l.feitas)) { fecharFolha(); fazer(); return; }
     confirmar({ titulo: 'Descartar treino?', texto: 'As séries deste treino serão apagadas. Não dá para desfazer.', sim: 'Descartar', nao: 'Continuar treinando', fazer });
