@@ -29,20 +29,20 @@ export function inicio(h, dia, escolhido, plano) {
     ${acao}
     ${h.emAndamento ? '' : `<h2 id="outro">Escolher outro dia</h2>
     <div class="dias" role="group" aria-labelledby="outro">${h.dias.map(d => botao('dia',
-      `<i class="disco ${esc(d.id)}${d.feito ? ' ok' : ''}" aria-hidden="true">${d.feito ? '✓' : ''}</i><b>${esc(d.curto)}</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
+      `<i class="disco ${esc(d.id)}${d.feito ? ' ok' : ''}" aria-hidden="true">${d.feito ? icone('feito') : ''}</i><b>${esc(d.curto)}</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
       { v: d.id, id: `dia-${d.id}`, extra: `aria-pressed="${d.id === dia.id}"` })).join('')}</div>
     <h2 id="exercicios">Exercícios de ${esc(dia.nome)}</h2>
     <p class="miudo">Arraste ${icone('alca')} para mudar a ordem. Ela vale para as próximas semanas.</p>
     <ul class="ordem" data-dia="${esc(dia.id)}" aria-labelledby="exercicios">${plano.exercicios.map(e => `<li data-slot="${esc(e.slotId)}">
       <button type="button" class="alca" data-alca aria-label="Mudar a posição de ${esc(e.nome)}. Use as setas do teclado.">${icone('alca')}</button>
       <p><b>${esc(e.nome)}</b><span>${esc(e.faixa)}</span></p>${botao('trocaSemana', 'Trocar', { v: e.slotId, id: `sem-${e.slotId}`, classe: 'texto', extra: `aria-label="Trocar ${esc(e.nome)}"` })}</li>`).join('')}</ul>
-    ${plano.mudou ? botao('ordemOriginal', 'Voltar à ordem original', { v: dia.id, classe: 'texto' }) : ''}`}
+    ${plano.mudou ? botao('ordemOriginal', `${icone('desfazer')}Voltar à ordem original`, { v: dia.id, classe: 'tecla' }) : ''}`}
   </section>`;
 }
 
 /* ---------- Lombar, antes e depois ---------- */
 export const lombar = nome => `<section class="pergunta">
-  <header class="barra">${botao('cancelarInicio', 'Voltar', { classe: 'texto' })}<p>${esc(nome)}</p></header>
+  <header class="barra">${botao('cancelarInicio', 'Voltar', { classe: 'tecla' })}<p>${esc(nome)}</p></header>
   <h1 tabindex="-1">Como está a lombar?</h1><p>O treino se ajusta à resposta.</p>${escolhas('dorAntes', DOR)}</section>`;
 
 export const avisoDor = quando => `<section class="pergunta">
@@ -57,23 +57,25 @@ const topo = w => `<header class="barra">${botao('pausar', `${icone('pausar')}Pa
   <ol class="trilho" aria-hidden="true">${w.lista.map(l => `<li class="${l.estado}" style="--p:${Math.round(Math.min(1, l.feitas / l.series) * 100)}%"></li>`).join('')}</ol>`;
 
 /* ---------- Lista do treino ---------- */
+// A linha de um exercício, igual na Lista e em Faltam. agora: é o exercício em que a pessoa está.
+const linhaExercicio = (l, agora) => {
+  const feito = l.feitas >= l.series, quanto = feito ? 'Feito' : l.feitas ? `${l.feitas} de ${plural(l.series, 'série', 'séries')}` : plural(l.series, 'série', 'séries');
+  const extra = l.semResposta ? 'faltou dizer como foi' : l.alterna ? `alterna com ${l.alterna}` : l.depois ? 'ficou para depois' : '';
+  return `<li>${botao('irPara', `<i class="conta${feito ? ' ok' : l.feitas ? ' meio-feito' : ''}" aria-hidden="true">${feito ? icone('feito') : ''}</i><b>${esc(l.nome)}</b><span>${[agora ? 'Agora' : '', quanto, esc(extra)].filter(Boolean).join(', ')}</span>`, { v: l.slotId, extra: agora ? 'aria-current="step"' : '' })}</li>`;
+};
+
 // falta: segundos de descanso em andamento, ou null
 export function lista(w, falta, pares) {
   const tudo = w.completos === w.total, algum = w.lista.some(l => l.feitas), par = w.lista.filter(l => l.alterna);
-  const linha = l => {
-    const feito = l.feitas >= l.series, quanto = feito ? 'Feito' : l.feitas ? `${l.feitas} de ${plural(l.series, 'série', 'séries')}` : plural(l.series, 'série', 'séries');
-    const extra = l.semResposta ? 'faltou dizer como foi' : l.alterna ? `alterna com ${l.alterna}` : l.depois ? 'ficou para depois' : '';
-    return `<li>${botao('irPara', `<i class="conta${feito ? ' ok' : l.feitas ? ' meio-feito' : ''}" aria-hidden="true">${feito ? '✓' : ''}</i><b>${esc(l.nome)}</b><span>${[l.estado === 'atual' ? 'Agora' : '', quanto, esc(extra)].filter(Boolean).join(', ')}</span>`, { v: l.slotId, extra: l.estado === 'atual' ? 'aria-current="step"' : '' })}</li>`;
-  };
   return `<section class="treino lista-treino">
     <header class="barra">${botao('pausar', `${icone('pausar')}Pausar`, { classe: 'tecla', extra: 'aria-label="Pausar, o treino fica guardado"' })}
       <p>${w.completos} de ${w.total} feitos${w.iniciado ? `<small>Iniciado ${w.iniciado}</small>` : ''}</p></header>
     <h1 tabindex="-1">${tudo ? 'Tudo feito' : esc(w.dayNome)}</h1>
     <p>${tudo ? 'Toque em um exercício para rever, ou encerre o treino.' : 'Toque no exercício que quer fazer.'}</p>
-    ${falta == null ? '' : `<div class="cartao faixa"><span>Descanso</span><b id="falta" role="timer">${relogio(falta)}</b>${botao('fecharLista', 'Voltar', { classe: 'texto', extra: 'aria-label="Voltar ao descanso"' })}</div>`}
-    <ul class="roteiro">${w.lista.map(linha).join('')}</ul>
-    ${par.length ? botao('pararDeAlternar', 'Parar de alternar', { classe: 'texto' }) : pares.itens.length ? botao('abrirAlternar', `${icone('trocar')}Alternar dois exercícios`, { classe: 'tecla', id: 'alternar' }) : ''}
-    ${botao('pedirDescarte', 'Descartar treino', { classe: 'texto perigo' })}
+    ${falta == null ? '' : `<div class="cartao faixa"><span>Descanso</span><b id="falta" role="timer">${relogio(falta)}</b>${botao('fecharLista', 'Voltar', { classe: 'tecla', extra: 'aria-label="Voltar ao descanso"' })}</div>`}
+    <ul class="roteiro">${w.lista.map(l => linhaExercicio(l, l.estado === 'atual')).join('')}</ul>
+    ${par.length ? botao('pararDeAlternar', 'Parar de alternar', { classe: 'tecla' }) : pares.itens.length ? botao('abrirAlternar', `${icone('trocar')}Alternar dois exercícios`, { classe: 'tecla', id: 'alternar' }) : ''}
+    ${botao('pedirDescarte', `${icone('apagar')}Descartar treino`, { classe: 'texto perigo' })}
     <div class="base">${botao('encerrar', 'Encerrar treino', { classe: tudo ? 'cheio' : 'contorno', extra: algum ? '' : 'hidden' })}</div></section>`;
 }
 
@@ -121,7 +123,7 @@ export function exercicio(w, extra) {
       ${ex.alterna ? `<p class="miudo">Alternando com ${esc(ex.alterna)}.</p>` : ''}
       ${ex.feitas.length === 1 || completo ? '<p class="miudo">Toque em uma série feita para corrigir.</p>' : ''}`;
   if (completo && !extra) return `${alto}</div>
-    <div class="base">${botao('seguir', 'Seguir treino', { classe: 'cheio' })}${botao('abrirExtra', 'Registrar série extra', { classe: 'texto' })}</div></section>`;
+    <div class="base">${botao('seguir', 'Seguir treino', { classe: 'cheio' })}${botao('abrirExtra', 'Registrar série extra', { classe: 'tecla' })}</div></section>`;
   return `${alto}
       ${w.lista.every(l => !l.feitas) ? '<p class="miudo">Antes, faça 2 séries leves para aquecer.</p>' : ''}
       ${!ex.exigeLombar ? '' : w.dorPiorou ? '<p class="aviso">Exige a lombar. Hoje, prefira trocar. Se fizer, pare com 3 repetições sobrando.</p>' : '<p class="miudo">Exige a lombar: pare com 3 repetições sobrando.</p>'}
@@ -129,7 +131,7 @@ export function exercicio(w, extra) {
       ${campoReps('r', 'mudarR', ex, ex.entrada.r)}</div>
     </div>
     <div class="base">${botao('feita', rotuloFeita(ex.entrada.w), { classe: 'cheio', id: 'feita' })}
-      ${extra ? botao('fecharExtra', 'Cancelar série extra', { classe: 'texto' }) : `<div class="tres">${botao('como', 'Como fazer', { classe: 'tecla', id: 'como' })}${botao('trocar', `${icone('trocar')}Trocar`, { classe: 'tecla', id: 'trocar', extra: 'aria-label="Trocar exercício"' })}${botao('adiar', 'Fazer depois', { classe: 'tecla' })}</div>`}</div>
+      ${extra ? botao('fecharExtra', 'Cancelar série extra', { classe: 'tecla' }) : `<div class="tres">${botao('como', 'Como fazer', { classe: 'tecla', id: 'como' })}${botao('trocar', `${icone('trocar')}Trocar`, { classe: 'tecla', id: 'trocar', extra: 'aria-label="Trocar exercício"' })}${botao('adiar', 'Fazer depois', { classe: 'tecla' })}</div>`}</div>
   </section>`;
 }
 
@@ -164,18 +166,18 @@ export function esforco(w) {
 export function faltam(w) {
   const f = w.lista.filter(l => l.feitas < l.series);
   return `<section class="pergunta">
-    <header class="barra">${botao('voltarTreino', 'Voltar ao treino', { classe: 'texto' })}</header>
+    <header class="barra">${botao('voltarTreino', 'Voltar ao treino', { classe: 'tecla' })}</header>
     <h1 tabindex="-1">${f.length === 1 ? 'Falta 1 exercício' : `Faltam ${f.length} exercícios`}</h1><p>Toque para fazer agora, ou encerre assim mesmo.</p>
-    <ul class="lista">${f.map(l => `<li>${botao('irPara', `<b>${esc(l.nome)}</b><span>${l.feitas ? `${l.feitas} de ${l.series} séries` : plural(l.series, 'série', 'séries')}</span>`, { v: l.slotId })}</li>`).join('')}</ul>
+    <ul class="roteiro">${f.map(l => linhaExercicio(l)).join('')}</ul>
     <div class="base">${botao('encerrarAssim', 'Encerrar assim mesmo', { classe: 'contorno' })}</div></section>`;
 }
 export function fim(w) {
   if (w.lista.every(l => !l.feitas)) return `<section class="pergunta">
     <h1 tabindex="-1">Nenhuma série feita</h1><p>Não há o que salvar neste treino.</p>
-    <div class="base">${botao('voltarTreino', 'Voltar ao treino', { classe: 'cheio' })}${botao('pedirDescarte', 'Descartar treino', { classe: 'texto perigo' })}</div></section>`;
+    <div class="base">${botao('voltarTreino', 'Voltar ao treino', { classe: 'cheio' })}${botao('pedirDescarte', `${icone('apagar')}Descartar treino`, { classe: 'texto perigo' })}</div></section>`;
   const responder = w.lista.find(l => l.semResposta);
   return `<section class="pergunta">
-    <header class="barra">${botao('voltarTreino', 'Voltar ao treino', { classe: 'texto' })}</header>
+    <header class="barra">${botao('voltarTreino', 'Voltar ao treino', { classe: 'tecla' })}</header>
     <h1 tabindex="-1">Como terminou a lombar?</h1>
     <p>Toque na resposta para salvar o treino.</p>${escolhas('dorDepois', DOR)}
     ${responder ? `<div class="aviso"><p>${esc(responder.nome)}: faltou dizer se foi fácil ou difícil.</p>${botao('irPara', 'Responder', { v: responder.slotId, classe: 'texto' })}</div>` : ''}</section>`;
@@ -205,8 +207,8 @@ export const resumo = (r, backupAtrasado) => `<section class="pergunta">
 
 /* ---------- Folhas (diálogos) ---------- */
 const titulo = t => `<h2 id="folha-titulo" tabindex="-1" autofocus>${esc(t)}</h2>`;
-const fechar = t => botao('fechar', t, { classe: 'texto' });
-const cabeca = t => `<div class="cabeca">${titulo(t)}${fechar('Fechar')}</div>`;
+const fechar = (t, classe = 'texto') => botao('fechar', t, { classe });
+const cabeca = t => `<div class="cabeca">${titulo(t)}${fechar('Fechar', 'tecla')}</div>`;
 
 
 export const folhaComo = ex => `${cabeca(ex.nome)}${figura(ex.exId, 'lado')}
@@ -227,12 +229,12 @@ export const folhaCorrigir = (ex, i, salvo) => `${titulo(`Corrigir série ${i + 
   ${campoReps('cr', 'passoCorrigir', ex, ex.feitas[i].r)}</div>
   <button class="cheio">Salvar correção</button></form>
   <p class="erro" id="folha-erro" role="alert"></p>
-  ${botao('apagarSerie', 'Apagar esta série', { v: String(i), classe: 'texto perigo' })}${salvo ? botao('abrirTreino', 'Cancelar', { v: salvo.id, classe: 'texto' }) : fechar('Cancelar')}`;
+  ${botao('apagarSerie', `${icone('apagar')}Apagar esta série`, { v: String(i), classe: 'texto perigo' })}${salvo ? botao('abrirTreino', 'Cancelar', { v: salvo.id, classe: 'texto' }) : fechar('Cancelar')}`;
 
 export const folhaTreino = t => `${cabeca(`${dataCurta(t.data)}, ${t.nome}`)}
   <p>Lombar: ${dorTxt(t.dorAntes)} antes, ${t.dorDepois == null ? 'sem registro' : dorTxt(t.dorDepois)} depois.</p><p class="miudo">Toque em uma série para corrigir.</p>
   ${t.exercicios.map((ex, e) => `<h3>${esc(ex.nome)}</h3><div class="series salvas">${ex.feitas.map((s, i) => botao('corrigirSalvo', serieCurta(ex, s), { v: `${e} ${i}`, extra: `data-id="${esc(t.id)}" aria-label="Série ${i + 1}: ${serieTxt(ex, s)}. Corrigir"` })).join('')}</div>`).join('')}
-  ${botao('apagarTreino', 'Apagar treino', { v: t.id, classe: 'texto perigo' })}`;
+  ${botao('apagarTreino', `${icone('apagar')}Apagar treino`, { v: t.id, classe: 'texto perigo' })}`;
 const dorTxt = n => (DOR.find(d => d.valor === n)?.nome ?? `${fmt(n)} de 10`).toLowerCase();
 
 export const folhaConfirmar = c => `${titulo(c.titulo)}<p>${esc(c.texto)}</p>

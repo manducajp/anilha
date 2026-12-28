@@ -63,7 +63,7 @@ export function folhaEvolucao(c, hist) {
   const un = { kg: ['Maior carga por treino, em kg', 'kg'], s: ['Maior tempo por treino, em segundos', 's'], reps: ['Mais repetições por treino', 'reps'] }[hist?.unidade] || ['Evolução', hist?.unidade ?? ''];
   const pts = hist.pontos.map(q => ({ data: q.data, y: q.valor, dito: `${dataCurta(q.data)}: ${fmt(q.valor)} ${un[1]}${un[1] === 'kg' ? ` × ${q.reps}` : ''}` }));
   const comReps = un[1] === 'kg';
-  return `<div class="cabeca"><h2 id="folha-titulo" tabindex="-1" autofocus>${esc(c.nome)}</h2>${botao('fechar', 'Fechar', { classe: 'texto' })}</div>
+  return `<div class="cabeca"><h2 id="folha-titulo" tabindex="-1" autofocus>${esc(c.nome)}</h2>${botao('fechar', 'Fechar', { classe: 'tecla' })}</div>
     <p>Melhor marca: <b>${marcaTxt(c.melhor)}</b></p>
     <p class="miudo">${un[0]}</p>${grafico('g-carga', pts, un[0], comReps ? ['Dia', 'Carga', 'Repetições'] : ['Dia', un[1] === 's' ? 'Tempo' : 'Repetições'], hist.pontos.map(q => comReps ? [dataCurta(q.data), `${fmt(q.valor)} kg`, String(q.reps)] : [dataCurta(q.data), `${fmt(q.valor)}${un[1] === 's' ? ' s' : ''}`]))}`;
 }
@@ -97,7 +97,7 @@ export function mais(b, temTreinos, instalado) {
     <h2>Créditos</h2><p class="miudo creditos">Desenhos: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic, de Greg Priday</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-SA 4.0</a>, sem o fundo original. Mapa do corpo: <a href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener">react-native-body-highlighter</a>, MIT, © 2022 ELABBASSI Hicham. Ícones: <a href="https://phosphoricons.com" target="_blank" rel="noopener">Phosphor</a>, MIT. Letra: <a href="https://github.com/jpt/barlow" target="_blank" rel="noopener">Barlow</a>, OFL 1.1.</p>`;
 }
 
-export const ciencia = () => `<header class="barra">${botao('secao', 'Voltar', { v: 'mais', classe: 'texto' })}</header><h1 tabindex="-1">Ciência</h1>
+export const ciencia = () => `<header class="barra">${botao('secao', 'Voltar', { v: 'mais', classe: 'tecla' })}</header><h1 tabindex="-1">Ciência</h1>
   <p>De onde vem cada regra e até onde ela vai.</p>
   ${STUDIES.map(s => `<article class="estudo"><h2>${esc(s.regra)}</h2><p>${esc(s.base)}</p>${s.limite ? `<p class="miudo">Limite: ${esc(s.limite)}</p>` : ''}<a href="https://doi.org/${esc(s.doi)}" target="_blank" rel="noopener">${esc(s.ref)}</a></article>`).join('')}
   <article class="estudo"><h2>Regras práticas, sem estudo direto</h2><ul><li>Faixas de repetições e tempos de descanso.</li><li>Subir a carga quando todas as séries chegam ao topo da faixa.</li><li>Parar com 3 repetições sobrando no que exige a lombar.</li><li>Não subir carga quando a dor piora.</li></ul></article>
