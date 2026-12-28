@@ -275,7 +275,7 @@ const ACOES = {
   ajustar: exId => abrirFolha(T.folhaAjustes(exId, store.settings(exId))),
   verTodos: () => { ui.todas = true; desenhar(); },
   verTodosEx: () => { ui.todosEx = true; desenhar(); },
-  verEx: v => abrirFolha(D.folhaEvolucao(store.cartoes().find(c => c.id === v), store.exerciseHistory(v))),
+  verEx: v => abrirFolha(D.folhaEvolucao(store.cartoes().find(c => c.id === v), store.exerciseHistory(v)), D.classeDia(store.cartoes().find(c => c.id === v).day)),
   apagarTreino: id => confirmar({ titulo: 'Apagar este treino?', texto: 'Ele sai do histórico e dos gráficos. Não dá para desfazer.', sim: 'Apagar treino', perigo: true, voltar: id,
     fazer: () => deuCerto(store.deleteSession(id), 'Treino apagado') }),
   exportar: async () => {
@@ -357,7 +357,7 @@ document.addEventListener('change', async e => {
 // Gráfico: o dedo ou o mouse em qualquer altura escolhe o ponto mais próximo.
 for (const tipo of ['pointermove', 'pointerdown']) document.addEventListener(tipo, e => {
   const svg = e.target.closest?.('.grafico svg'); if (!svg) return;
-  const fig = svg.parentElement, r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * 340;
+  const fig = svg.parentElement, r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * svg.viewBox.baseVal.width;
   const [x, y, dito] = JSON.parse(fig.dataset.pts).reduce((a, b) => Math.abs(b[0] - px) < Math.abs(a[0] - px) ? b : a);
   fig.querySelector('.ponto').textContent = dito;
   const mira = fig.querySelector('.mira'), alvo = fig.querySelector('.alvo');
