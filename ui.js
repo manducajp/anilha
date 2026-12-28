@@ -27,6 +27,10 @@ const IC = {
   lista: 'M76,64A12,12,0,0,1,88,52H216a12,12,0,0,1,0,24H88A12,12,0,0,1,76,64Zm140,52H88a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Zm0,64H88a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24ZM44,112a16,16,0,1,0,16,16A16,16,0,0,0,44,112Zm0-64A16,16,0,1,0,60,64,16,16,0,0,0,44,48Zm0,128a16,16,0,1,0,16,16A16,16,0,0,0,44,176Z',
   alca: 'M108,60A16,16,0,1,1,92,44,16,16,0,0,1,108,60Zm56,16a16,16,0,1,0-16-16A16,16,0,0,0,164,76ZM92,112a16,16,0,1,0,16,16A16,16,0,0,0,92,112Zm72,0a16,16,0,1,0,16,16A16,16,0,0,0,164,112ZM92,180a16,16,0,1,0,16,16A16,16,0,0,0,92,180Zm72,0a16,16,0,1,0,16,16A16,16,0,0,0,164,180Z',
   desfazer: 'M236,144a68.07,68.07,0,0,1-68,68H80a12,12,0,0,1,0-24h88a44,44,0,0,0,0-88H61l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L61,76H168A68.08,68.08,0,0,1,236,144Z',
+  menos: 'M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128Z',
+  soma: 'M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z',
+  feito: 'M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z',
+  apagar: 'M216,48H180V36A28,28,0,0,0,152,8H104A28,28,0,0,0,76,36V48H40a12,12,0,0,0,0,24h4V208a20,20,0,0,0,20,20H192a20,20,0,0,0,20-20V72h4a12,12,0,0,0,0-24ZM100,36a4,4,0,0,1,4-4h48a4,4,0,0,1,4,4V48H100Zm88,168H68V72H188ZM116,104v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm48,0v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z',
 };
 export const icone = n => `<svg class="icone" viewBox="0 0 256 256" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
@@ -38,11 +42,11 @@ export const escolhas = (act, itens) => `<div class="escolhas">${itens.map(i =>
 
 // Campo numérico com - e +. O mesmo desenho serve à tela de exercício e à correção.
 export function campo({ id, act, rotulo, nota = '', ultima = '', valor, menos, mais }) {
-  return `<div class="campo"><div class="passo">
-      ${botao(act, '−', { v: '-1', id: `${id}-menos`, extra: `aria-label="${menos}"` })}
+  return `<div class="campo"><label for="${id}"><b>${rotulo}</b>${nota ? ` <span>${esc(nota)}</span>` : ''}${ultima ? ` <span class="ultima">Última carga: <b>${esc(ultima)}</b></span>` : ''}</label><div class="passo">
+      ${botao(act, icone('menos'), { v: '-1', id: `${id}-menos`, extra: `aria-label="${menos}"` })}
       <input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="?" value="${esc(valor)}" aria-describedby="${id}-erro">
-      ${botao(act, '+', { v: '1', id: `${id}-mais`, extra: `aria-label="${mais}"` })}
-    </div><label for="${id}"><b>${rotulo}</b>${nota ? `<span>, ${esc(nota)}</span>` : ''}${ultima ? `<span class="ultima">Última carga: <b>${esc(ultima)}</b></span>` : ''}</label><p class="erro" id="${id}-erro" role="alert"></p></div>`;
+      ${botao(act, icone('soma'), { v: '1', id: `${id}-mais`, extra: `aria-label="${mais}"` })}
+    </div><p class="erro" id="${id}-erro" role="alert"></p></div>`;
 }
 export function mostrarErro(id, msg) {
   const el = document.getElementById(id), p = document.getElementById(`${id}-erro`);

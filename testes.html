@@ -554,6 +554,11 @@ teste('Tela: tocar na margem da folha não a fecha; tocar fora fecha', async () 
   const em = y => folha.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: y }));
   em(r.top + 5); certo(folha.open, 'fechou na margem'); em(r.top - 5); certo(!folha.open, 'não fechou fora'); a.fim();
 });
+teste('Tela: o trilho mede as séries do exercício atual', async () => {
+  const a = await aplicativo({ sessions: [supino(3, 60, 8)] }, ['[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]']), quanto = () => a.$('.trilho .atual').style.getPropertyValue('--p');
+  igual(quanto(), '0%'); await a.tocar('#feita'); igual(quanto(), '33%'); igual(a.$('.relogio small').textContent, 'de 2:30');
+  await a.tocar('#mais30'); igual(a.$('.relogio small').textContent, 'de 3:00', 'com mais 30 s'); a.fim();
+});
 teste('Ajustes: valida aumento e link', () => {
   const { s } = banco(); igual(s.settings('puxada'), { nome: 'Puxada alta', incremento: 2.5, link: '' });
   for (const v of [{ incremento: '0' }, { incremento: '51' }, { incremento: 'x' }, { incremento: 2, link: 'javascript:alert(1)' }, { incremento: 2, link: 'http://x.y' }]) igual(s.saveSettings('puxada', v).ok, false);

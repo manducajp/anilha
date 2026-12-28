@@ -54,7 +54,7 @@ export const avisoDor = quando => `<section class="pergunta">
 /* ---------- Moldura do treino ---------- */
 const topo = w => `<header class="barra">${botao('pausar', `${icone('pausar')}Pausar`, { classe: 'tecla', extra: 'aria-label="Pausar, o treino fica guardado"' })}
     <p>${w.completos} de ${w.total} feitos${w.iniciado ? `<small>Iniciado ${w.iniciado}</small>` : ''}</p>${botao('lista', `${icone('lista')}Lista`, { classe: 'tecla', id: 'lista', extra: 'aria-label="Lista de exercícios"' })}</header>
-  <ol class="trilho" aria-hidden="true">${w.lista.map(l => `<li class="${l.estado}"></li>`).join('')}</ol>`;
+  <ol class="trilho" aria-hidden="true">${w.lista.map(l => `<li class="${l.estado}" style="--p:${Math.round(Math.min(1, l.feitas / l.series) * 100)}%"></li>`).join('')}</ol>`;
 
 /* ---------- Lista do treino ---------- */
 // falta: segundos de descanso em andamento, ou null
@@ -125,8 +125,8 @@ export function exercicio(w, extra) {
   return `${alto}
       ${w.lista.every(l => !l.feitas) ? '<p class="miudo">Antes, faça 2 séries leves para aquecer.</p>' : ''}
       ${!ex.exigeLombar ? '' : w.dorPiorou ? '<p class="aviso">Exige a lombar. Hoje, prefira trocar. Se fizer, pare com 3 repetições sobrando.</p>' : '<p class="miudo">Exige a lombar: pare com 3 repetições sobrando.</p>'}
-      ${campoCarga('w', 'mudarW', ex, ex.entrada.w)}
-      ${campoReps('r', 'mudarR', ex, ex.entrada.r)}
+      <div class="painel">${campoCarga('w', 'mudarW', ex, ex.entrada.w)}
+      ${campoReps('r', 'mudarR', ex, ex.entrada.r)}</div>
     </div>
     <div class="base">${botao('feita', rotuloFeita(ex.entrada.w), { classe: 'cheio', id: 'feita' })}
       ${extra ? botao('fecharExtra', 'Cancelar série extra', { classe: 'texto' }) : `<div class="tres">${botao('como', 'Como fazer', { classe: 'tecla', id: 'como' })}${botao('trocar', `${icone('trocar')}Trocar`, { classe: 'tecla', id: 'trocar', extra: 'aria-label="Trocar exercício"' })}${botao('adiar', 'Fazer depois', { classe: 'tecla' })}</div>`}</div>
@@ -139,12 +139,12 @@ const anel = vazio => `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx=
 export function descanso(w, falta) {
   const d = w.descanso, ex = w.exercicio, total = Math.max(d.total, 1), seg = w.seguinte;
   return `<section class="treino descanso">${topo(w)}
-    <div class="meio"><h1 tabindex="-1">Descanso</h1>
+    <div class="meio">
       ${ex.feitas.length ? `<p class="registrada">Série ${ex.feitas.length} registrada: ${serieTxt(ex, ex.feitas.at(-1))}</p>${anilhas(ex)}` : ''}
-      <div class="relogio">${anel(1 - falta / total)}<b id="falta" role="timer">${relogio(falta)}</b></div>
+      <div class="relogio">${anel(1 - falta / total)}<div class="hora"><h1 tabindex="-1">Descanso</h1><b id="falta" role="timer">${relogio(falta)}</b><small>de ${relogio(d.total)}</small></div></div>
       ${seg ? `<div class="cartao seguir"><p><span>A seguir, série ${seg.serie} de ${seg.series}</span><b>${esc(seg.nome)}</b></p>${seg.w ? `<strong>${fmt(seg.w)} kg</strong>` : ''}</div>` : ''}</div>
     <div class="base">${botao('pularDescanso', 'Pular descanso', { classe: 'contorno' })}
-      <div class="tres">${botao('mais30', '+30 s', { classe: 'tecla', id: 'mais30', extra: 'aria-label="Mais 30 segundos"' })}${botao('lista', 'Escolher outro', { classe: 'tecla', extra: 'aria-label="Escolher outro exercício"' })}${w.podeDesfazer ? botao('desfazer', `${icone('desfazer')}Desfazer`, { classe: 'tecla', extra: 'aria-label="Desfazer última série"' }) : ''}</div></div></section>`;
+      <div class="tres">${botao('mais30', '+30 s', { classe: 'tecla', id: 'mais30', extra: 'aria-label="+30 s, mais 30 segundos"' })}${botao('lista', 'Escolher outro', { classe: 'tecla', extra: 'aria-label="Escolher outro exercício"' })}${w.podeDesfazer ? botao('desfazer', `${icone('desfazer')}Desfazer`, { classe: 'tecla', extra: 'aria-label="Desfazer última série"' }) : ''}</div></div></section>`;
 }
 
 /* ---------- Como foi? ---------- */
@@ -223,8 +223,8 @@ export const folhaTroca = (ex, act) => `${cabeca('Trocar exercício')}
 // salvo: { id, e } quando a série é de um treino já salvo
 export const folhaCorrigir = (ex, i, salvo) => `${titulo(`Corrigir série ${i + 1}`)}${salvo ? `<p>${esc(ex.nome)}</p>` : ''}
   <form data-form="corrigir" data-v="${i}"${salvo ? ` data-salvo="${esc(salvo.id)}" data-e="${salvo.e}"` : ''} data-passo="${ex.passoCarga}" data-tempo="${ex.tempo ? 1 : ''}" novalidate>
-  ${campoCarga('cw', 'passoCorrigir', ex, ex.feitas[i].w)}
-  ${campoReps('cr', 'passoCorrigir', ex, ex.feitas[i].r)}
+  <div class="painel">${campoCarga('cw', 'passoCorrigir', ex, ex.feitas[i].w)}
+  ${campoReps('cr', 'passoCorrigir', ex, ex.feitas[i].r)}</div>
   <button class="cheio">Salvar correção</button></form>
   <p class="erro" id="folha-erro" role="alert"></p>
   ${botao('apagarSerie', 'Apagar esta série', { v: String(i), classe: 'texto perigo' })}${salvo ? botao('abrirTreino', 'Cancelar', { v: salvo.id, classe: 'texto' }) : fechar('Cancelar')}`;
