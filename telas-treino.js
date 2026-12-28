@@ -21,7 +21,7 @@ export function inicio(h, dia, escolhido, plano) {
     antes = h.feitoHoje ? 'Feito hoje. Bom descanso.' : 'Já feito nesta semana'; acao = botao('comecar', 'Treinar de novo', { v: dia.id, classe: 'contorno' });
   }
   return `<section class="inicio ${esc(dia.id)}">
-    <div class="luz" aria-hidden="true"></div><div class="disco-grande" aria-hidden="true"></div>
+    <div class="disco-grande" aria-hidden="true"></div>
     <div class="abertura">${antes ? `<p>${esc(antes)}</p>` : ''}<h1 tabindex="-1">${esc(titulo)}</h1>
       ${antes ? '' : `<p class="proximo">Próximo: ${esc(dia.nome)}, ${esc(dia.dia.toLowerCase())}</p>`}
       ${dia.foco ? `<p>${esc(dia.foco)}</p>` : ''}<p>${linha}</p></div>
@@ -135,7 +135,7 @@ export function exercicio(w, extra) {
 
 /* ---------- Descanso ---------- */
 // A borda da anilha: vazio vai de 0 (cheia) a 1.
-const anel = vazio => `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle id="anel" cx="100" cy="100" r="88" pathLength="1" style="stroke-dashoffset:${vazio}"/><circle class="sulco" cx="100" cy="100" r="95"/><circle class="sulco" cx="100" cy="100" r="81"/></svg>`;
+const anel = vazio => `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle class="fio" cx="100" cy="100" r="88" pathLength="1" style="stroke-dashoffset:${vazio}"/><circle id="anel" cx="100" cy="100" r="88" pathLength="1" style="stroke-dashoffset:${vazio}"/><circle class="sulco" cx="100" cy="100" r="95"/><circle class="sulco" cx="100" cy="100" r="81"/></svg>`;
 export function descanso(w, falta) {
   const d = w.descanso, ex = w.exercicio, total = Math.max(d.total, 1), seg = w.seguinte;
   return `<section class="treino descanso">${topo(w)}
@@ -195,7 +195,7 @@ function proximaVez(r) {
 
 const MARCAS = 3; // mais que isso vira lista, não destaque
 export const resumo = (r, backupAtrasado) => `<section class="pergunta">
-  <div class="luz" aria-hidden="true"></div><h1 tabindex="-1">Treino salvo</h1>
+  <h1 tabindex="-1">Treino salvo</h1>
   <div class="relogio final${r.series >= r.total ? ' inteiro' : ''}">${anel(1 - Math.min(1, r.series / r.total))}<b>${r.series}<small>de ${r.total} séries</small></b></div>
   ${r.primeiro && !r.dor ? '<p class="centro">Este é o seu ponto de partida. As próximas marcas saem daqui.</p>' : ''}
   ${r.marcas.length ? `<h2>${r.marcas.length === 1 ? 'Sua melhor marca' : 'Suas melhores marcas'}</h2><ul class="cartao marcas">${r.marcas.slice(0, MARCAS).map(m => `<li><b>${esc(m.nome)}</b><strong>${marcaTxt(m)}</strong></li>`).join('')}</ul>${r.marcas.length > MARCAS ? `<p class="miudo">E mais ${r.marcas.length - MARCAS} em Evolução.</p>` : ''}` : ''}

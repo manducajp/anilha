@@ -377,8 +377,8 @@ function bater() {
   }
   const el = $('#falta'); if (!el) return;
   if (el.textContent !== relogio(falta)) el.textContent = relogio(falta);
-  const anel = $('#anel'); // na lista, o descanso aparece só em números
-  if (anel) anel.style.strokeDashoffset = 1 - falta / Math.max(treino.descanso.total, 1);
+  // Na lista, o descanso aparece só em números, sem anel.
+  for (const c of document.querySelectorAll('#anel, .relogio .fio')) c.style.strokeDashoffset = 1 - falta / Math.max(treino.descanso.total, 1);
 }
 setInterval(bater, 250);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { bater(); if (!treino) desenhar(); } });
