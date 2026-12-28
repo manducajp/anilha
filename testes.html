@@ -38,6 +38,23 @@ function sugere(sessions, { slot = 'SA1', dia = 'SA', dor = 'sem', extra = {} } 
   const e = b.s.workout().exercicio;
   return { ...e.sugestao, entrada: e.entrada };
 }
+
+// O aplicativo inteiro num quadro à parte, com armazenamento e histórico falsos, para conferir toques e telas.
+async function aplicativo(anilha, passos = []) {
+  const f = document.createElement('iframe'), inicial = JSON.stringify(anilha ?? null).replace(/</g, '\\u003c');
+  f.style.cssText = 'position:fixed;left:-9999px;width:375px;height:667px;border:0';
+  const falsos = `<base href="${location.origin}${location.pathname.replace(/[^/]*$/, '')}"><script>{const m=new Map(),d=${inicial};if(d)m.set('anilha',JSON.stringify(d));
+    Object.defineProperty(window,'localStorage',{value:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}});Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>{}}});
+    let e=[null];history.pushState=s=>e.push(s);Object.defineProperty(history,'state',{get:()=>e.at(-1)});history.go=n=>{e.splice(n);setTimeout(()=>dispatchEvent(new PopStateEvent('popstate',{state:e.at(-1)})))};
+    const D=Date;let o=0;window.pular=ms=>o+=ms;window.Date=class extends D{constructor(...a){a.length?super(...a):super(D.now()+o)}static now(){return D.now()+o}};}<\/script>`;
+  f.srcdoc = (await (await fetch('index.html')).text()).replace('<head>', `<head>${falsos}`);
+  await new Promise(ok => { f.onload = ok; document.body.append(f); });
+  const doc = f.contentDocument, $ = s => doc.querySelector(s), espera = () => new Promise(ok => setTimeout(ok, 30));
+  // Adianta o relógio antes de cada toque, para não cair na proteção contra toque duplo.
+  const tocar = async s => { f.contentWindow.pular(1300); certo($(s), `sem alvo: ${s}`); $(s).click(); await espera(); };
+  for (const p of passos) await tocar(p);
+  return { doc, $, tocar, espera, fim: () => f.remove() };
+}
 const espera = (g, kind, w) => { igual(g.kind, kind, 'kind'); igual(g.w, w, 'w'); certo(g.texto && !/undefined|null|NaN/.test(g.texto), `texto: ${g.texto}`); };
 // Registra uma série no exercício atual e encerra o descanso.
 function serie(s, w, r) { igual(s.setInput({ w, r }).ok, true); igual(s.logSet(), { ok: true }); }
@@ -523,6 +540,19 @@ teste('Desenhos e mapa: todo grupo tem forma e todo desenho existe', async () =>
   const sw = await (await fetch('sw.js')).text(), lista = new Function(`${sw.split('self.addEventListener')[0]};return FILES`)();
   for (const id of DESENHOS) for (const n of [1, 2]) certo(lista.includes(`desenhos/${id}-${n}.svg`), `fora do sw: ${id}`);
   for (const f of lista) certo((await fetch(f)).ok, `sw: ${f}`);
+});
+teste('Tela: apagar série salva pede confirmação, e cancelar volta ao treino', async () => {
+  const a = await aplicativo({ sessions: [supino(2, 60, 8)] }, ['nav [data-v=evolucao]', '[data-act=abrirTreino]', '[data-act=corrigirSalvo]', '[data-act=apagarSerie]']);
+  const series = () => a.doc.querySelectorAll('#folha [data-act=corrigirSalvo]').length;
+  igual(a.$('#folha h2').textContent, 'Apagar esta série?'); await a.tocar('#folha [data-act=abrirTreino]'); igual(series(), 2, 'cancelou');
+  await a.tocar('[data-act=corrigirSalvo]'); await a.tocar('[data-act=apagarSerie]'); await a.tocar('[data-act=confirmado]'); igual(series(), 1, 'apagou');
+  await a.tocar('[data-act=corrigirSalvo]'); await a.tocar('[data-act=apagarSerie]'); await a.tocar('[data-act=confirmado]');
+  certo(!a.$('#recado').hidden && a.$('#recado').textContent.includes('única série') && !a.$('#folha').open, 'recusa à vista'); a.fim();
+});
+teste('Tela: tocar na margem da folha não a fecha; tocar fora fecha', async () => {
+  const a = await aplicativo({ sessions: [supino(2, 60, 8)] }, ['nav [data-v=evolucao]', '[data-act=abrirTreino]']), folha = a.$('#folha'), r = folha.getBoundingClientRect();
+  const em = y => folha.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: y }));
+  em(r.top + 5); certo(folha.open, 'fechou na margem'); em(r.top - 5); certo(!folha.open, 'não fechou fora'); a.fim();
 });
 teste('Ajustes: valida aumento e link', () => {
   const { s } = banco(); igual(s.settings('puxada'), { nome: 'Puxada alta', incremento: 2.5, link: '' });

@@ -221,7 +221,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
       st = novo; gravado = raw;
     } catch (e) {
       if (e instanceof TypeError || e instanceof ReferenceError) throw e; // erro de programação, não de gravação
-      resp = nao('Não foi possível gravar no celular, e a última ação não foi salva. Exporte um backup e libere espaço.');
+      resp = nao('Não foi possível gravar no celular, e a última ação não foi salva. Salve um backup e libere espaço.');
       quieto = false;
     }
     if (!quieto) avisar();

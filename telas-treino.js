@@ -201,7 +201,7 @@ export const resumo = (r, backupAtrasado) => `<section class="pergunta">
   ${r.marcas.length ? `<h2>${r.marcas.length === 1 ? 'Sua melhor marca' : 'Suas melhores marcas'}</h2><ul class="cartao marcas">${r.marcas.slice(0, MARCAS).map(m => `<li><b>${esc(m.nome)}</b><strong>${marcaTxt(m)}</strong></li>`).join('')}</ul>${r.marcas.length > MARCAS ? `<p class="miudo">E mais ${r.marcas.length - MARCAS} em Evolução.</p>` : ''}` : ''}
   ${proximaVez(r)}
   <div class="base">${botao('fecharResumo', 'Concluir', { classe: 'cheio' })}
-  ${backupAtrasado ? botao('irBackup', 'Fazer backup dos treinos', { classe: 'texto' }) : ''}</div></section>`;
+  ${backupAtrasado ? botao('irBackup', 'Salvar backup', { classe: 'texto' }) : ''}</div></section>`;
 
 /* ---------- Folhas (diálogos) ---------- */
 const titulo = t => `<h2 id="folha-titulo" tabindex="-1" autofocus>${esc(t)}</h2>`;
@@ -236,7 +236,7 @@ export const folhaTreino = t => `${cabeca(`${dataCurta(t.data)}, ${t.nome}`)}
 const dorTxt = n => (DOR.find(d => d.valor === n)?.nome ?? `${fmt(n)} de 10`).toLowerCase();
 
 export const folhaConfirmar = c => `${titulo(c.titulo)}<p>${esc(c.texto)}</p>
-  ${botao('confirmado', esc(c.sim), { classe: 'cheio neutro' })}${fechar(c.nao || 'Cancelar')}`;
+  ${botao('confirmado', esc(c.sim), { classe: c.perigo ? 'cheio perigo' : 'cheio neutro' })}${c.voltar ? botao('abrirTreino', 'Cancelar', { v: c.voltar, classe: 'texto' }) : fechar(c.nao || 'Cancelar')}`;
 
 export const folhaAjustes = (exId, a) => `${titulo('Ajustes do exercício')}
   <form data-form="ajustes" data-v="${esc(exId)}" novalidate><p>${esc(a.nome)}</p>

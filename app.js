@@ -233,12 +233,11 @@ const ACOES = {
   },
   apagarSerie: v => {
     const { salvo, e } = $('#folha form').dataset;
-    if (salvo) {
-      const r = store.apagarSalva(salvo, +e, +v);
-      if (!r.ok) { $('#folha-erro').textContent = r.msg; return; }
-      ACOES.abrirTreino(salvo); falar('Série apagada'); return;
-    }
-    fecharFolha(); deuCerto(store.removeSet(+v), 'Série apagada');
+    confirmar({ titulo: 'Apagar esta série?', texto: 'Não dá para desfazer.', sim: 'Apagar série', perigo: true, voltar: salvo,
+      fazer: () => {
+        if (!deuCerto(salvo ? store.apagarSalva(salvo, +e, +v) : store.removeSet(+v), salvo ? '' : 'Série apagada') || !salvo) return;
+        ACOES.abrirTreino(salvo); falar('Série apagada');
+      } });
   },
   abrirTreino: id => { const t = store.treinoSalvo(id); if (t) abrirFolha(T.folhaTreino(t), t.day); },
   corrigirSalvo: (v, b) => {
@@ -254,7 +253,7 @@ const ACOES = {
     const fazer = () => { if (!deuCerto(store.discard())) return; sairDoTreino(); desenhar(); avisarNaTela('Treino descartado'); };
     // Sem série feita não há o que perder, então não há o que confirmar.
     if (treino.lista.every(l => !l.feitas)) { fecharFolha(); fazer(); return; }
-    confirmar({ titulo: 'Descartar treino?', texto: 'As séries deste treino serão apagadas. Não dá para desfazer.', sim: 'Descartar', nao: 'Continuar treinando', fazer });
+    confirmar({ titulo: 'Descartar treino?', texto: 'As séries deste treino serão apagadas. Não dá para desfazer.', sim: 'Descartar', perigo: true, nao: 'Continuar treinando', fazer });
   },
   dorDepois: v => {
     const r = store.finish(v);
@@ -277,7 +276,7 @@ const ACOES = {
   verTodos: () => { ui.todas = true; desenhar(); },
   verTodosEx: () => { ui.todosEx = true; desenhar(); },
   verEx: v => abrirFolha(D.folhaEvolucao(store.cartoes().find(c => c.id === v), store.exerciseHistory(v))),
-  apagarTreino: id => confirmar({ titulo: 'Apagar este treino?', texto: 'Ele sai do histórico e dos gráficos. Não dá para desfazer.', sim: 'Apagar treino',
+  apagarTreino: id => confirmar({ titulo: 'Apagar este treino?', texto: 'Ele sai do histórico e dos gráficos. Não dá para desfazer.', sim: 'Apagar treino', perigo: true, voltar: id,
     fazer: () => deuCerto(store.deleteSession(id), 'Treino apagado') }),
   exportar: async () => {
     try {
@@ -288,8 +287,8 @@ const ACOES = {
         Object.assign(document.createElement('a'), { href: url, download: arquivo.name }).click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
       }
-      deuCerto(store.markBackup(), 'Backup criado');
-    } catch (e) { if (e.name !== 'AbortError') avisarNaTela('Não foi possível criar o backup. Tente de novo.'); }
+      deuCerto(store.markBackup(), 'Backup salvo');
+    } catch (e) { if (e.name !== 'AbortError') deuCerto({ ok: false, msg: 'Não foi possível salvar o backup. Tente de novo.' }); }
   },
   confirmado: () => { const f = ui.confirmar; fecharFolha(); f?.(); },
   fechar: fecharFolha,
@@ -299,7 +298,12 @@ const ACOES = {
 document.addEventListener('click', e => {
   if (treino) liberarSom();
   const b = e.target.closest('[data-act]');
-  if (!b) { if (e.target === folha) fecharFolha(); return; }
+  if (!b) {
+    // Só o toque fora da folha a fecha: a margem interna também conta como folha.
+    const r = folha.getBoundingClientRect();
+    if (e.target === folha && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right)) fecharFolha();
+    return;
+  }
   // Um toque duplo não pode acertar o botão da tela que acabou de aparecer. "Série feita" e "Pular descanso"
   // ocupam o mesmo lugar, então a espera ali é maior.
   const espera = { pularDescanso: 1200, feita: 600 }[b.dataset.act] ?? 350;
@@ -343,7 +347,7 @@ ligarArraste(tela, (dia, ids, slot) => {
 document.addEventListener('change', async e => {
   if (e.target.id === 'arquivo' && e.target.files[0]) {
     const r = await store.readBackupFile(e.target.files[0]); e.target.value = '';
-    if (!r.ok) { avisarNaTela(r.msg); return; }
+    if (!deuCerto(r)) return;
     const n = store.progress().sessoes.length;
     confirmar({ titulo: 'Restaurar este backup?', texto: `Ele tem ${r.treinos} ${r.treinos === 1 ? 'treino' : 'treinos'} e substitui ${n === 1 ? 'o que está' : `os ${n} que estão`} neste celular.`, sim: 'Restaurar backup',
       fazer: () => deuCerto(store.restore(r.dados), 'Backup restaurado') });

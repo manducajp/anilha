@@ -34,6 +34,7 @@ button:active{background:var(--toque)}
 .cheio{min-height:66px;font-size:1.5rem;background:var(--cor);color:var(--sobre)}
 .cheio:active{background:color-mix(in srgb,var(--cor),#000 18%)}
 .cheio.neutro{min-height:58px;font-size:1.25rem;--cor:var(--tinta);--sobre:var(--fundo)}
+.cheio.perigo{min-height:58px;font-size:1.25rem;--cor:var(--erro);--sobre:var(--fundo);color:var(--sobre)}
 .contorno{min-height:58px;font-size:1.25rem;background:var(--placa);box-shadow:inset 0 0 0 1px var(--linha);color:var(--tinta)}
 .tecla{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--placa);font-weight:600;font-size:.95rem}
 .cartao{background:var(--placa);border-radius:18px;padding:14px 16px}
