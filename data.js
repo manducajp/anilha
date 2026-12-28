@@ -77,13 +77,14 @@ export const EX = {
   pallof: { nome: 'Pallof parado na polia', carga: 'polia', m: { abdomen: 1 }, tempo: true, porLado: true, dica: 'Braços estendidos à frente, resistindo à rotação.', alt: ['prancha', 'prancha_lateral'] },
 };
 
-const s = (id, ex, series, min, max, descanso, nota) => ({ id, ex, series, min, max, descanso, nota });
+// alterna: linha que combina bem para fazer uma série de cada
+const s = (id, ex, series, min, max, descanso, alterna) => ({ id, ex, series, min, max, descanso, alterna });
 // dow: 1 = segunda ... 5 = sexta
 export const DAYS = [
   { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', curto: 'Seg', dia: 'Segunda', dow: 1, slots: [
     s('SA1', 'supino_reto', 3, 6, 10, 150), s('SA2', 'puxada', 3, 6, 10, 150), s('SA3', 'remada_apoiada', 3, 8, 12, 120),
     s('SA4', 'supino_incl_halteres', 2, 8, 12, 120), s('SA5', 'elev_lateral', 3, 10, 15, 75),
-    s('SA6', 'triceps_polia', 2, 10, 15, 60, 'Pode alternar com a rosca para ganhar tempo.'), s('SA7', 'rosca_halteres', 2, 10, 15, 60) ] },
+    s('SA6', 'triceps_polia', 2, 10, 15, 60, 'SA7'), s('SA7', 'rosca_halteres', 2, 10, 15, 60) ] },
   { id: 'IA', nome: 'Inferior', curto: 'Ter', dia: 'Terça', dow: 2, slots: [
     s('IA1', 'leg_press', 4, 6, 10, 150), s('IA3', 'flexora', 4, 8, 12, 120), s('IA7', 'elev_pelvica', 3, 8, 12, 120),
     s('IA4', 'extensora', 3, 10, 15, 90), s('IA5', 'pant_leg', 3, 10, 15, 75) ] },

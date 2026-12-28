@@ -12,6 +12,11 @@ export function weekStart(d = new Date()) {
 }
 export const temEx = id => typeof id === 'string' && Object.hasOwn(EX, id);
 export const slotEx = (slot, swaps) => temEx(swaps[slot.id]) ? swaps[slot.id] : slot.ex;
+// Ordem dos exercícios de um dia: a salva, sem id estranho ou repetido, mais os que faltarem no fim.
+export function ordemDe(slots, ids) {
+  const ok = [...new Set(Array.isArray(ids) ? ids : [])].map(id => slots.find(s => s.id === id)).filter(Boolean);
+  return [...ok, ...slots.filter(s => !ok.includes(s))];
+}
 // Só peso do corpo e halteres podem ser feitos com carga zero.
 export const aceitaZero = ex => ['corpo', 'halter'].includes(ex.carga);
 const rirMin = exId => EX[exId].lombar ? 3 : 1;
@@ -24,7 +29,9 @@ export function painWorse(painNow, sessions) {
   return last?.painAfter != null && last.painAfter - last.painBefore >= 2 ? 'anterior' : null;
 }
 
-// Progressão dupla: só sobe a carga quando todas as séries chegam ao topo com a reserva mínima.
+const maior = sets => Math.max(...sets.map(s => s.w)), menor = sets => Math.min(...sets.map(s => s.w));
+// Progressão dupla: parte da maior carga da última vez, e só sobe quando todas as séries chegam ao topo com ela
+// e com a reserva mínima. Em dia de dor, vale a menor carga.
 export function suggest(slot, exId, sessions, { incs = {}, painNow = 0 } = {}) {
   const ex = EX[exId], load = LOADS[ex.carga], inc = incs[exId] || load.inc;
   let entry = null;
@@ -35,18 +42,21 @@ export function suggest(slot, exId, sessions, { incs = {}, painNow = 0 } = {}) {
   if (!entry) { // mesmo exercício feito em outro dia: serve de referência, não de progressão
     for (let i = sessions.length - 1; i >= 0; i--) {
       const e = sessions[i].entries.find(e => e.ex === exId && e.sets.length);
-      if (e) { const w = Math.min(...e.sets.map(s => s.w)); return { kind: painWorse(painNow, sessions) ? 'pain' : 'ref', w }; }
+      if (e) return painWorse(painNow, sessions) ? { kind: 'pain', w: menor(e.sets) } : { kind: 'ref', w: maior(e.sets) };
     }
     return { kind: 'first', w: null };
   }
-  // r: repetições da primeira série da última vez, para preencher o campo.
-  const sets = entry.sets, w = Math.min(...sets.map(s => s.w)), r = sets[0].r;
-  if (painWorse(painNow, sessions)) return { kind: 'pain', w, r };
-  if (sets.filter(s => s.r < slot.min).length > sets.length / 2) {
+  // r: repetições da primeira série feita com a carga sugerida, para preencher o campo.
+  const sets = entry.sets, dor = painWorse(painNow, sessions), w = dor ? menor(sets) : maior(sets), r = sets.find(s => s.w === w).r;
+  if (dor) return { kind: 'pain', w, r };
+  // A carga maior não rendeu o mínimo de repetições, mas outra rendeu: volta para a que rendeu.
+  const naFaixa = sets.filter(s => s.r >= slot.min);
+  if (naFaixa.length && maior(naFaixa) < w) return { kind: 'down', w, to: maior(naFaixa) };
+  if (sets.length - naFaixa.length > sets.length / 2) {
     const to = round(Math.max(0, w - inc));
     return w > 0 && (to > 0 || aceitaZero(ex)) ? { kind: 'down', w, to } : { kind: 'low', w };
   }
-  const top = sets.length >= slot.series && sets.every(s => s.r >= slot.max);
+  const top = sets.length >= slot.series && sets.every(s => s.w === w && s.r >= slot.max);
   if (!top) return { kind: 'hold', w, r };
   // Treinos novos guardam um esforço por exercício; os antigos, a reserva (rir) de cada série.
   const limite = entry.esforco ? entry.esforco === 'limite' : sets.some(s => s.rir === null || s.rir < rirMin(exId));
@@ -93,6 +103,7 @@ export function readBackup(raw) {
   return {
     sessions,
     swaps: pick(raw.swaps, (k, v) => slots.has(k) && temEx(v)),
+    ordem: Object.fromEntries(DAYS.filter(d => Array.isArray(raw.ordem?.[d.id])).map(d => [d.id, ordemDe(d.slots, raw.ordem[d.id]).map(s => s.id)])),
     links: pick(raw.links, (k, v) => temEx(k) && okUrl(v)),
     incs: pick(raw.incs, (k, v) => temEx(k) && num(v, .25, 50)),
   };

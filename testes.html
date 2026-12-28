@@ -19,10 +19,12 @@ function falso(inicial = {}) {
   const m = new Map(Object.entries(inicial).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
   return { m, cheio: false, getItem: k => m.get(k) ?? null, setItem(k, v) { if (this.cheio) throw new DOMException('cheio', 'QuotaExceededError'); m.set(k, v); } };
 }
+// Começa o treino e já entra no primeiro exercício da lista.
+const entrar = (s, dia, dor) => { const r = s.start(dia, dor); if (r.ok) s.goTo(s.workout().lista[0].slotId); return r; };
 // Banco com relógio controlado. abrir() simula fechar e reabrir o aplicativo.
 function banco(anilha, t = SEG) {
   const b = { t, mem: falso(anilha === undefined ? {} : { anilha }) };
-  b.abrir = () => (b.s = createStore({ storage: b.mem, agora: () => b.t }));
+  b.abrir = () => { b.s = createStore({ storage: b.mem, agora: () => b.t }); b.s.entrar = (dia, dor) => entrar(b.s, dia, dor); return b.s; };
   b.lido = () => JSON.parse(b.mem.m.get('anilha'));
   b.abrir();
   return b;
@@ -41,7 +43,7 @@ const espera = (g, kind, w) => { igual(g.kind, kind, 'kind'); igual(g.w, w, 'w')
 function serie(s, w, r) { igual(s.setInput({ w, r }).ok, true); igual(s.logSet(), { ok: true }); }
 function completar(s, w = 10, r, esforco = 'ponto') {
   const id = s.workout().exercicio.slotId;
-  while (s.workout().passo !== 'fim' && s.workout().exercicio.slotId === id) {
+  while (!["fim", "lista"].includes(s.workout().passo) && s.workout().exercicio.slotId === id) {
     const v = s.workout();
     if (v.passo === 'exercicio') serie(s, EX[v.exercicio.exId].carga === 'corpo' ? 0 : w, r ?? v.exercicio.min);
     else if (v.passo === 'descanso') s.restDone(); else s.rate(esforco);
@@ -73,9 +75,9 @@ teste('Formato antigo: rascunho aberto continua no exercício certo e termina', 
   igual(b.s.finish('sem').series, 5);
   igual(b.lido().sessions.length, 3); igual(b.lido().sessions[0].entries[0].sets[0].rir, 2, 'rir preservado');
 });
-teste('Formato antigo: rascunho com tudo feito abre no fim', () => {
+teste('Formato antigo: rascunho com tudo feito abre na lista', () => {
   const entries = Object.fromEntries(DAYS[0].slots.map(x => [x.id, { ex: x.ex, sets: series(x.series, 10, x.min, 2) }]));
-  igual(banco({ draft: { ...ANTIGO.draft, entries, inputs: {} } }).s.workout().passo, 'fim');
+  igual(banco({ draft: { ...ANTIGO.draft, entries, inputs: {} } }).s.workout().passo, 'lista');
 });
 teste('Formato antigo: rascunho de dia fora do programa (IB) vira sessão', () => {
   const b = banco({ sessions: [], draft: { id: '9', date: '2026-01-02', day: 'IB', painBefore: 0, entries: { IB1: { ex: 'leg_press', sets: series(2, 80, 8, 2) } }, inputs: {} } });
@@ -92,14 +94,14 @@ teste('Formato antigo: a regra do rir continua valendo', () => {
 teste('JSON corrompido: avisa, não apaga e guarda uma cópia antes de gravar', () => {
   const b = banco('{"sessions":[{"id"');
   igual(b.s.home().loadError, true); igual(b.mem.m.get('anilha'), '{"sessions":[{"id"'); igual(b.mem.m.size, 1);
-  igual(b.s.start('SA', 'sem').ok, true);
+  igual(b.s.entrar('SA', 'sem').ok, true);
   const copia = [...b.mem.m].find(([k]) => k.startsWith('anilha-corrompido-'));
   igual(copia?.[1], '{"sessions":[{"id"'); b.s.setInput({ w: 5 }); igual(b.mem.m.size, 2, 'uma cópia só');
 });
 teste('JSON corrompido sem espaço para a cópia: recusa gravar', () => {
   const b = banco('xx'); b.mem.cheio = true;
-  igual(b.s.start('SA', 'sem').ok, false); igual(b.mem.m.get('anilha'), 'xx');
-  b.mem.cheio = false; igual(b.s.start('SA', 'sem').ok, true); igual(b.mem.m.size, 2);
+  igual(b.s.entrar('SA', 'sem').ok, false); igual(b.mem.m.get('anilha'), 'xx');
+  b.mem.cheio = false; igual(b.s.entrar('SA', 'sem').ok, true); igual(b.mem.m.size, 2);
 });
 teste('Dados em parte ilegíveis: aproveita o resto e guarda o original', () => {
   for (const ruim of ['null', '[]', '5']) igual(banco(ruim).s.home().loadError, true, ruim);
@@ -132,11 +134,11 @@ teste('Início: não começa por cima de um treino aberto nem com dados inválid
 /* ---------- Fluxo do treino ---------- */
 teste('Fluxo completo dos quatro dias, reabrindo depois de cada ação', () => {
   for (const d of DAYS) {
-    const b = banco(); b.s.start(d.id, 'sem');
+    const b = banco(); b.s.entrar(d.id, 'sem');
     const passos = new Set(); let n = 0;
     const igualAoReabrir = () => { const antes = b.s.workout(); b.abrir(); igual(b.s.workout(), antes, 'estado ao reabrir'); };
     igualAoReabrir();
-    while (b.s.workout().passo !== 'fim') {
+    while (b.s.workout().passo !== 'lista') {
       certo(++n < 200, 'laço sem fim');
       const w = b.s.workout(); passos.add(w.passo);
       if (w.passo === 'exercicio') {
@@ -155,14 +157,14 @@ teste('Fluxo completo dos quatro dias, reabrindo depois de cada ação', () => {
   }
 });
 teste('Primeira vez sem carga: pede a carga antes de aceitar', () => {
-  const { s } = banco(); s.start('SA', 'sem');
+  const { s } = banco(); s.entrar('SA', 'sem');
   igual(s.workout().exercicio.entrada, { w: null, r: 6 }); let r = s.logSet(); igual([r.ok, r.campo], [false, 'w']); certo(r.msg, 'mensagem');
   s.setInput({ w: '0' }); igual(s.logSet().campo, 'w'); s.setInput({ w: '40', r: '' }); igual(s.logSet().campo, 'r');
   s.setInput({ r: '8,5' }); igual(s.logSet().campo, 'r'); s.setInput({ r: '0' }); igual(s.logSet().campo, 'r');
   s.setInput({ r: '8' }); igual(s.logSet(), { ok: true }); igual(s.workout().exercicio.feitas, [{ w: 40, r: 8 }]);
 });
 teste('Descanso: contagem, +30 s, a seguir e toque duplo', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); serie(s, 40, 8);
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); serie(s, 40, 8);
   let w = s.workout(); igual(w.passo, 'descanso'); igual(w.descanso, { fim: SEG + 150000, total: 150, aSeguir: 'Supino reto com barra, série 2 de 3' });
   igual(s.logSet().ok, false); igual(s.workout().exercicio.feitas.length, 1);
   s.addRest(30); igual([s.workout().descanso.fim, s.workout().descanso.total], [SEG + 180000, 180]);
@@ -170,7 +172,7 @@ teste('Descanso: contagem, +30 s, a seguir e toque duplo', () => {
   igual(b.s.workout().exercicio.entrada, { w: 40, r: 8 }, 'repete a série anterior'); igual(b.s.logSet(), { ok: true }, 'um toque');
 });
 teste('Como foi?: descanso segue contando e não aparece se já acabou', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem');
+  const b = banco(), { s } = b; s.entrar('SA', 'sem');
   for (let i = 0; i < 3; i++) { serie(s, 40, 8); s.skipRest(); }
   igual(s.workout().passo, 'esforco'); igual(s.rate('outro').ok, false); b.t += 20000; s.rate('facil');
   igual([s.workout().passo, s.workout().descanso.fim, s.workout().descanso.aSeguir], ['descanso', SEG + 150000, 'Puxada alta, série 1 de 3']);
@@ -179,40 +181,39 @@ teste('Como foi?: descanso segue contando e não aparece se já acabou', () => {
   b.t += DIA; s.rate('ponto'); igual([s.workout().passo, s.workout().indice], ['exercicio', 2]);
 });
 teste('Desfazer: no descanso, no "como foi?", depois do descanso e no fim', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); igual(s.undoLast().ok, false); igual(s.workout().podeDesfazer, false);
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); igual(s.undoLast().ok, false); igual(s.workout().podeDesfazer, false);
   serie(s, 40, 8); s.undoLast(); igual([s.workout().passo, s.workout().exercicio.feitas.length], ['exercicio', 0]); igual(s.workout().exercicio.entrada, { w: 40, r: 8 });
   for (let i = 0; i < 3; i++) { serie(s, 40 + i, 8); s.skipRest(); }
   s.undoLast(); igual([s.workout().passo, s.workout().exercicio.feitas.length, s.workout().exercicio.entrada.w], ['exercicio', 2, 42]);
   s.logSet(); s.rate('limite'); s.skipRest(); igual(s.workout().indice, 1);
   s.undoLast(); igual([s.workout().indice, s.workout().exercicio.feitas.length], [0, 2]); igual(b.lido().draft.entries.SA1.esforco, undefined, 'esforço removido');
-  s.discard(); s.start('SC', 'sem'); while (s.workout().passo !== 'fim') completar(s);
+  s.discard(); s.entrar('SC', 'sem'); while (s.workout().passo !== 'lista') completar(s);
   s.undoLast(); igual([s.workout().passo, s.workout().exercicio.nome, s.workout().exercicio.feitas.length], ['exercicio', 'Prancha', 1]);
 });
 teste('Editar e apagar série', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); serie(s, 40, 8); s.skipRest(); serie(s, 40, 8); s.skipRest();
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); serie(s, 40, 8); s.skipRest(); serie(s, 40, 8); s.skipRest();
   igual(s.editSet(1, { w: '42,5', r: '7' }), { ok: true }); igual(s.workout().exercicio.feitas, [{ w: 40, r: 8 }, { w: 42.5, r: 7 }]); igual(s.workout().exercicio.entrada, { w: 42.5, r: 7 });
   igual(s.editSet(0, { w: '', r: 8 }).campo, 'w'); igual(s.editSet(0, { w: 40, r: 'x' }).campo, 'r'); igual(s.editSet(9, { w: 1, r: 1 }).ok, false);
   igual(s.removeSet(0), { ok: true }); igual(s.workout().exercicio.feitas, [{ w: 42.5, r: 7 }]); igual(s.undoLast().ok, false, 'desfazer não apaga outra série');
   b.abrir(); igual(b.s.workout().exercicio.feitas.length, 1); b.s.removeSet(0); igual(b.s.workout().exercicio.proximaSerie, 1); igual(b.s.removeSet(0).ok, false);
 });
 teste('Apagar série de exercício completo faz ele voltar a pendente', () => {
-  const { s } = banco(); s.start('SA', 'sem'); completar(s); s.goTo('SA1'); igual(s.workout().exercicio.proximaSerie, 4);
+  const { s } = banco(); s.entrar('SA', 'sem'); completar(s); s.goTo('SA1'); igual(s.workout().exercicio.proximaSerie, 4);
   s.removeSet(2); igual([s.workout().passo, s.workout().exercicio.proximaSerie], ['exercicio', 3]);
 });
-teste('Pular, ir para outro exercício e voltar', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); s.skipExercise(); igual([s.workout().indice, s.workout().lista[0].estado], [1, 'pulado']);
+teste('Adiar, ir para outro exercício e voltar', () => {
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); s.adiar(); igual([s.workout().indice, s.workout().lista[0].depois], [1, true]);
   s.goTo('SA5'); igual([s.workout().indice, s.workout().lista[4].estado, s.workout().lista[1].estado], [4, 'atual', 'pendente']);
   completar(s); igual(s.workout().exercicio.slotId, 'SA6'); completar(s); completar(s); igual(s.workout().exercicio.slotId, 'SA2', 'volta aos que faltam');
-  s.skipExercise(); s.skipExercise(); s.skipExercise(); igual(s.workout().passo, 'fim'); igual(s.workout().lista.map(l => l.estado), ['pulado', 'pulado', 'pulado', 'pulado', 'feito', 'feito', 'feito']);
-  b.abrir(); igual(b.s.workout().passo, 'fim'); b.s.goTo('SA1'); igual([b.s.workout().passo, b.s.workout().lista[0].estado], ['exercicio', 'atual']); igual(b.s.goTo('IA1').ok, false);
-  completar(b.s); igual(b.s.workout().passo, 'fim');
+  s.encerrar(); b.abrir(); igual(b.s.workout().passo, 'fim'); b.s.goTo('SA1'); igual([b.s.workout().passo, b.s.workout().lista[0].estado], ['exercicio', 'atual']); igual(b.s.goTo('IA1').ok, false);
+  completar(b.s); igual(b.s.workout().exercicio.slotId, 'SA2');
 });
-teste('Ir para outro exercício durante o descanso cancela o descanso', () => {
-  const { s } = banco(); s.start('SA', 'sem'); serie(s, 40, 8); s.goTo('SA3'); igual([s.workout().passo, s.workout().descanso, s.workout().indice], ['exercicio', null, 2]);
-  s.goTo('SA1'); igual(s.workout().exercicio.feitas.length, 1);
+teste('Abrir um exercício completo durante o descanso mostra as séries dele', () => {
+  const { s } = banco(); s.entrar('SA', 'sem'); completar(s, 40); serie(s, 40, 8); s.goTo('SA1'); igual([s.workout().passo, s.workout().descanso, s.workout().exercicio.feitas.length], ['exercicio', null, 3]);
+  s.seguir(); igual(s.workout().exercicio.slotId, 'SA2');
 });
 teste('Trocar exercício: só sem séries', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); s.setInput({ w: 40 });
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); s.setInput({ w: 40 });
   igual(s.workout().exercicio.trocas.map(t => t.id), ['supino_smith', 'supino_halteres']); igual(s.swap('leg_press').ok, false);
   igual(s.swap('supino_halteres').ok, true); igual([s.workout().exercicio.exId, s.workout().exercicio.entrada.w], ['supino_halteres', null]);
   igual(s.workout().exercicio.trocas.find(t => t.original).id, 'supino_reto');
@@ -221,17 +222,17 @@ teste('Trocar exercício: só sem séries', () => {
   igual(s.swapSlot('IA1', 'agach_smith').ok, true); igual(s.week().dias[1].exercicios[0].nome, 'Agachamento no Smith'); igual(s.swapSlot('ZZ', 'x').ok, false);
 });
 teste('Encerrar antes do fim; sem séries não salva', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); igual(s.finish('sem').ok, false); certo(s.workout(), 'treino segue aberto');
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); igual(s.finish('sem').ok, false); certo(s.workout(), 'treino segue aberto');
   serie(s, 40, 8); igual(s.finish('xx').ok, false); const r = s.finish('leve'); igual([r.series, r.total, r.sobem], [1, 18, []]); igual(b.lido().sessions[0].painAfter, 2);
 });
 teste('Resumo mostra o que sobe, exceto se a lombar piorou', () => {
   for (const [dor, n] of [['sem', 1], ['leve', 0], ['forte', 0]]) {
-    const { s } = banco(); s.start('SA', 'sem'); completar(s, 40, 10); const r = s.finish(dor);
+    const { s } = banco(); s.entrar('SA', 'sem'); completar(s, 40, 10); const r = s.finish(dor);
     igual(r.sobem, n ? [{ nome: 'Supino reto com barra', de: 40, para: 42 }] : [], dor);
   }
 });
 teste('Resumo: o motivo segue a dor, o esforço e a redução', () => {
-  const fim = (dorId, r, esforco, antes = 'sem') => { const { s } = banco(); s.start('SA', antes); completar(s, 40, r, esforco); return s.finish(dorId); };
+  const fim = (dorId, r, esforco, antes = 'sem') => { const { s } = banco(); s.entrar('SA', antes); completar(s, 40, r, esforco); return s.finish(dorId); };
   const tipo = r => [r.dor, r.sobem.length, r.reduzem, r.limite, r.trocar, r.buscarReps], nome = 'Supino reto com barra';
   igual(tipo(fim('leve', 10, 'ponto')), ['subiu', 0, [], [], [], false], 'piorou');
   igual(fim('forte', 10, 'ponto', 'forte').dor, 'alta', 'forte antes e depois'); igual(fim('leve', 10, 'ponto', 'leve').dor, null, 'leve antes e depois');
@@ -239,10 +240,10 @@ teste('Resumo: o motivo segue a dor, o esforço e a redução', () => {
   igual(tipo(fim('sem', 8, 'limite')), [null, 0, [], [nome], [], false], 'limite no meio da faixa');
   igual(tipo(fim('sem', 5, 'limite')), [null, 0, [{ nome, de: 40, para: 38 }], [], [], false], 'reduzir');
   igual(tipo(fim('sem', 8, 'ponto')), [null, 0, [], [], [], true], 'manter');
-  const { s } = banco(); s.start('SA', 'sem'); completar(s, 2, 5); igual(s.finish('sem').trocar, [nome], 'carga mínima ainda pesada');
+  const { s } = banco(); s.entrar('SA', 'sem'); completar(s, 2, 5); igual(s.finish('sem').trocar, [nome], 'carga mínima ainda pesada');
 });
 teste('Como foi? sem resposta: reaparece ao voltar e é oferecida no fim', () => {
-  const b = banco(), { s } = b, tres = () => { for (let i = 0; i < 3; i++) { serie(s, 40, 10); s.skipRest(); } }; s.start('SA', 'sem'); tres();
+  const b = banco(), { s } = b, tres = () => { for (let i = 0; i < 3; i++) { serie(s, 40, 10); s.skipRest(); } }; s.entrar('SA', 'sem'); tres();
   igual(s.workout().podeDesfazer, true); s.goTo('SA2'); serie(s, 40, 8); s.goTo('SA1'); b.abrir();
   let w = b.s.workout(); igual([w.passo, w.indice, w.podeDesfazer, w.lista[0].semResposta], ['esforco', 0, false, true]);
   b.s.rate('ponto'); w = b.s.workout(); igual([w.passo, w.indice, w.lista[0].semResposta], ['exercicio', 1, false]);
@@ -251,7 +252,7 @@ teste('Como foi? sem resposta: reaparece ao voltar e é oferecida no fim', () =>
   const c = banco({ sessions: [], draft: { ...ANTIGO.draft } }).s; c.goTo('SA1'); igual(c.workout().passo, 'exercicio', 'série antiga com rir já tem resposta');
 });
 teste('Encerrar: sobrevive a reabrir, volta ao mesmo passo e deixa responder', () => {
-  const b = banco(); b.s.start('SA', 'sem'); serie(b.s, 40, 10);
+  const b = banco(); b.s.entrar('SA', 'sem'); serie(b.s, 40, 10);
   const antes = b.s.workout(); b.s.encerrar(); b.abrir(); igual([b.s.workout().passo, b.s.workout().encerrando], ['fim', true]);
   b.s.voltarAoTreino(); igual(b.s.workout(), antes, 'volta ao descanso'); igual(b.s.voltarAoTreino().ok, false);
   b.s.skipRest(); b.s.encerrar(); b.s.voltarAoTreino(); igual([b.s.workout().passo, b.s.workout().exercicio.proximaSerie], ['exercicio', 2]);
@@ -261,30 +262,30 @@ teste('Encerrar: sobrevive a reabrir, volta ao mesmo passo e deixa responder', (
   b.s.voltarAoTreino(); igual([b.s.workout().passo, b.s.workout().indice], ['exercicio', 1], 'segue para o próximo');
   b.s.encerrar(); igual(b.s.finish('sem').sobem.length, 1); igual(b.s.workout(), null);
 });
-teste('Pular tudo: "Voltar ao treino" recomeça do primeiro sem deixar nada pulado', () => {
-  const { s } = banco(); s.start('SA', 'sem'); for (let i = 0; i < 7; i++) s.skipExercise(); igual(s.workout().passo, 'fim');
-  igual(s.voltarAoTreino().ok, true); igual([s.workout().passo, s.workout().indice, s.workout().lista.filter(l => l.estado === 'pulado').length], ['exercicio', 0, 0]);
+teste('Encerrar sem nenhuma série e voltar: a lista continua inteira', () => {
+  const { s } = banco(); s.start('SA', 'sem'); s.encerrar(); igual(s.finish('sem').ok, false);
+  igual(s.voltarAoTreino().ok, true); igual([s.workout().passo, s.workout().lista.filter(l => l.estado === 'pendente').length], ['lista', 7]);
 });
 teste('Treino iniciado em outro dia informa a data', () => {
-  const b = banco(); igual(b.s.home().iniciado, ''); b.s.start('SA', 'sem'); igual([b.s.home().iniciado, b.s.workout().iniciado], ['', '']);
+  const b = banco(); igual(b.s.home().iniciado, ''); b.s.entrar('SA', 'sem'); igual([b.s.home().iniciado, b.s.workout().iniciado], ['', '']);
   b.t += DIA; igual([b.s.home().iniciado, b.s.workout().iniciado], ['ontem', 'ontem']); b.t += DIA; igual(b.s.home().iniciado, 'em 05/01');
 });
 teste('Dor: distingue a de hoje da que subiu no treino anterior', () => {
   const topo = x => [supino(3, 40, 10, { esforco: 'facil' })].map(s => ({ ...s, ...x }));
   igual(sugere(topo(), { dor: 'leve' }).texto, 'Com a dor de hoje, use no máximo 40 kg');
   igual(sugere(topo({ painAfter: 2 })).texto, 'A lombar piorou no treino anterior. Hoje, use no máximo 40 kg');
-  const b = banco({ sessions: topo({ painAfter: 5 }) }); b.s.start('SA', 'sem'); igual(b.s.workout().dorPiorou, 'anterior');
+  const b = banco({ sessions: topo({ painAfter: 5 }) }); b.s.entrar('SA', 'sem'); igual(b.s.workout().dorPiorou, 'anterior');
 });
 teste('Exige a lombar: "No limite" segura a carga e "No ponto" sobe', () => {
   const r = esforco => sugere([sessao([{ slot: 'SB3', ex: 'remada_baixa', sets: series(3, 40, 12), esforco }], { day: 'SB' })], { slot: 'SB3', dia: 'SB' });
   espera(r('limite'), 'effort', 40); espera(r('ponto'), 'up', 42.5);
 });
 teste('Troca com séries feitas: o motivo já vem pronto, no treino e na Semana', () => {
-  const { s } = banco(); s.start('SA', 'sem'); igual([s.workout().exercicio.semTroca, s.week().dias[0].exercicios[0].semTroca], ['', '']);
+  const { s } = banco(); s.entrar('SA', 'sem'); igual([s.workout().exercicio.semTroca, s.week().dias[0].exercicios[0].semTroca], ['', '']);
   serie(s, 40, 8); certo(s.workout().exercicio.semTroca.includes('1 série '), 'treino'); certo(s.week().dias[0].exercicios[0].semTroca, 'semana'); igual(s.week().dias[0].exercicios[1].semTroca, '');
 });
 teste('Virada do dia: a sessão fica no dia em que começou', () => {
-  const b = banco(undefined, new Date(2026, 0, 5, 23, 50).getTime()); b.s.start('SA', 'sem'); serie(b.s, 40, 8);
+  const b = banco(undefined, new Date(2026, 0, 5, 23, 50).getTime()); b.s.entrar('SA', 'sem'); serie(b.s, 40, 8);
   b.t += 36e5; b.abrir(); igual([b.s.home().emAndamento, b.s.home().day.id, b.s.home().rest], [true, 'SA', false]);
   igual(b.s.finish('sem').ok, true); igual(b.lido().sessions[0].date, '2026-01-05'); igual(b.s.home().day.id, 'IA'); igual(b.s.home().dias[0].feito, true);
 });
@@ -306,10 +307,10 @@ teste('Sugestão: subir, manter e "no limite" não sobe', () => {
 });
 teste('Esforço sem resposta: repetições não sobem, nem no resumo', () => {
   const g = sugere([supino(3, 40, 10)]); espera(g, 'unrated', 40); igual(g.texto, 'Na última vez você não disse se foi fácil ou difícil. Mantenha 40 kg'); igual(g.entrada, { w: 40, r: 10 });
-  const b = banco(), { s } = b; s.start('SA', 'sem');
+  const b = banco(), { s } = b; s.entrar('SA', 'sem');
   for (let i = 0; i < 3; i++) { serie(s, 40, 10); s.skipRest(); }
   igual(s.workout().passo, 'esforco'); s.goTo('SA2'); igual(s.finish('sem').sobem, []); igual(b.lido().sessions[0].entries[0].esforco, undefined);
-  b.t += 7 * DIA; s.start('SA', 'sem'); igual(s.workout().exercicio.sugestao.kind, 'unrated');
+  b.t += 7 * DIA; s.entrar('SA', 'sem'); igual(s.workout().exercicio.sugestao.kind, 'unrated');
 });
 teste('Esforço sem resposta: rascunho antigo com parte das séries sem rir não sobe', () => {
   espera(sugere([supino(3, 40, 10, { sets: [...series(2, 40, 10, 2), { w: 40, r: 10 }] })]), 'unrated', 40);
@@ -319,9 +320,9 @@ teste('Sem esforço, sessão antiga com rir continua subindo', () => {
   espera(sugere([supino(3, 40, 10, { sets: series(3, 40, 10, 2) })]), 'up', 42);
 });
 teste('Sem esforço, exercício de tempo com carga continua subindo, também no resumo', () => {
-  const b = banco({ swaps: { SC6: 'pallof' } }), { s } = b; s.start('SC', 'sem'); s.goTo('SC6'); completar(s, 10, 40);
+  const b = banco({ swaps: { SC6: 'pallof' } }), { s } = b; s.entrar('SC', 'sem'); s.goTo('SC6'); completar(s, 10, 40);
   igual(s.finish('sem').sobem, [{ nome: 'Pallof parado na polia', de: 10, para: 12.5 }]);
-  s.start('SC', 'sem'); s.goTo('SC6'); igual(s.workout().exercicio.sugestao.kind, 'up');
+  s.entrar('SC', 'sem'); s.goTo('SC6'); igual(s.workout().exercicio.sugestao.kind, 'up');
 });
 teste('Sugestão: reduzir e nunca indicar carga que o registro recusa', () => {
   const r = sugere([supino(3, 40, 5)]); espera(r, 'down', 38); igual(r.texto, 'Reduza para 38 kg'); espera(sugere([supino(3, 2, 5)]), 'low', 2);
@@ -340,17 +341,17 @@ teste('Sugestão: dor segura o aumento', () => {
   espera(sugere(top(), { dor: 'leve' }), 'pain', 40); espera(sugere(top({ painBefore: 1 }), { dor: 'leve' }), 'up', 42);
   espera(sugere(top({ painBefore: 2, painAfter: 2 }), { dor: 'leve' }), 'up', 42); espera(sugere(top({ painBefore: 5, painAfter: 5 }), { dor: 'moderada' }), 'pain', 40);
   espera(sugere(top({ painAfter: 2 })), 'pain', 40); espera(sugere(top({ painAfter: null })), 'up', 42);
-  const { s } = banco(); s.start('SA', 'forte'); igual(s.workout().dorPiorou, 'hoje');
-  const c = banco(); c.s.start('SA', 'sem'); igual(c.s.workout().dorPiorou, null); igual(DOR.map(d => d.valor), [0, 2, 5, 8]);
+  const { s } = banco(); s.entrar('SA', 'forte'); igual(s.workout().dorPiorou, 'hoje');
+  const c = banco(); c.s.entrar('SA', 'sem'); igual(c.s.workout().dorPiorou, null); igual(DOR.map(d => d.valor), [0, 2, 5, 8]);
 });
 
 /* ---------- Números ---------- */
 teste('Vírgula decimal, arredondamento e botões - e +', () => {
   igual(['80,5', '80.5', ' 7 ', '80,', ',5', '', 'abc', '-3', '1e3', null, NaN, 2.345].map(parseNum), [80.5, 80.5, 7, 80, .5, null, null, null, null, null, null, 2.35]);
-  const { s } = banco({ incs: { supino_reto: .1 } }); s.start('SA', 'sem'); s.setInput({ w: '80,5' }); igual(s.workout().exercicio.entrada, { w: 80.5, r: 6 });
+  const { s } = banco({ incs: { supino_reto: .1 } }); s.entrar('SA', 'sem'); s.setInput({ w: '80,5' }); igual(s.workout().exercicio.entrada, { w: 80.5, r: 6 });
   s.bump('w', 1); s.bump('w', 1); igual(s.workout().exercicio.entrada.w, 80.7); s.setInput({ w: '0' }); s.bump('w', -1); igual(s.workout().exercicio.entrada.w, 0);
   s.setInput({ w: '' }); s.bump('w', 1); igual(s.workout().exercicio.entrada.w, .1); s.setInput({ r: 1 }); s.bump('r', -1); igual(s.workout().exercicio.entrada.r, 1);
-  s.discard(); s.start('SC', 'sem'); s.goTo('SC6'); s.bump('r', 1); igual(s.workout().exercicio.entrada.r, 25);
+  s.discard(); s.entrar('SC', 'sem'); s.goTo('SC6'); s.bump('r', 1); igual(s.workout().exercicio.entrada.r, 25);
 });
 
 /* ---------- Backup ---------- */
@@ -360,9 +361,9 @@ teste('Backup antigo é aceito', async () => {
   igual(s.restore(r.dados), { ok: true }); igual(s.progress().sessoes.length, 2); igual(s.settings('supino_reto').incremento, 1); igual(r.dados.sessions[0].entries[0].sets[0].rir, 2);
 });
 teste('Backup novo: ida e volta sem perda, com treino aberto preservado', async () => {
-  const a = banco(ANTIGO); a.s.discard(); a.s.start('SA', 'sem'); completar(a.s, 43, 10, 'limite'); a.s.finish('sem');
+  const a = banco(ANTIGO); a.s.discard(); a.s.entrar('SA', 'sem'); completar(a.s, 43, 10, 'limite'); a.s.finish('sem');
   const f = a.s.exportBackup(); certo(f instanceof File && f.name === 'anilha-2026-01-05.json', 'arquivo');
-  const b = banco(); b.s.start('SB', 'sem'); const r = await b.s.readBackupFile(f); igual(b.s.restore(r.dados).ok, true); b.abrir();
+  const b = banco(); b.s.entrar('SB', 'sem'); const r = await b.s.readBackupFile(f); igual(b.s.restore(r.dados).ok, true); b.abrir();
   for (const k of ['sessions', 'swaps', 'links', 'incs']) igual(b.lido()[k], a.lido()[k], k);
   igual(b.lido().sessions.at(-1).entries[0].esforco, 'limite'); igual(b.s.workout().dayNome, 'Superior B');
 });
@@ -371,26 +372,111 @@ teste('Backup inválido não altera nada; restaurar limpa o aviso de leitura', a
   igual(b.mem.m.get('anilha'), 'xx'); const r = await b.s.readBackupFile(arquivo({ app: 'anilha', sessions: [] })); b.s.restore(r.dados); igual(b.s.home().loadError, false); igual(b.mem.m.size, 2);
 });
 teste('Aviso de backup atrasado', () => {
-  const b = banco(); igual(b.s.backupInfo(), { dias: null, atrasado: false }); b.s.start('SA', 'sem'); serie(b.s, 40, 8); b.s.finish('sem'); igual(b.s.backupInfo().atrasado, true);
+  const b = banco(); igual(b.s.backupInfo(), { dias: null, atrasado: false }); b.s.entrar('SA', 'sem'); serie(b.s, 40, 8); b.s.finish('sem'); igual(b.s.backupInfo().atrasado, true);
   b.s.markBackup(); igual(b.s.backupInfo(), { dias: 0, atrasado: false }); b.t += 14 * DIA; igual(b.s.backupInfo().atrasado, false); b.t += DIA; igual(b.s.backupInfo(), { dias: 15, atrasado: true });
 });
 
 /* ---------- Gravação ---------- */
 teste('Falha de gravação: avisa, desfaz a ação e mantém o que existia', () => {
-  const b = banco(), { s } = b; s.start('SA', 'sem'); serie(s, 40, 8); s.skipRest(); const antes = b.mem.m.get('anilha'); let avisos = 0; s.subscribe(() => avisos++);
+  const b = banco(), { s } = b; s.entrar('SA', 'sem'); serie(s, 40, 8); s.skipRest(); const antes = b.mem.m.get('anilha'); let avisos = 0; s.subscribe(() => avisos++);
   b.mem.cheio = true; for (const f of [() => s.logSet(), () => s.setInput({ w: 50 }), () => s.finish('sem'), () => s.discard()]) { const r = f(); igual(r.ok, false); certo(r.msg, 'mensagem'); }
   igual(avisos, 4); igual(b.mem.m.get('anilha'), antes); igual(s.workout().exercicio.feitas.length, 1);
   b.mem.cheio = false; igual(s.logSet(), { ok: true });
 });
 teste('Duas abas: uma não apaga o que a outra gravou', () => {
   const b = banco(), a1 = b.s, a2 = createStore({ storage: b.mem, agora: () => b.t });
-  a1.start('SA', 'sem'); serie(a1, 40, 8); a1.finish('sem'); a2.markBackup(); igual(b.lido().sessions.length, 1); a1.recarregar(); igual(a1.backupInfo().dias, 0);
+  a1.entrar('SA', 'sem'); serie(a1, 40, 8); a1.finish('sem'); a2.markBackup(); igual(b.lido().sessions.length, 1); a1.recarregar(); igual(a1.backupInfo().dias, 0);
 });
 teste('Assinantes: avisa nas ações, não na digitação, e cancela', () => {
-  const { s } = banco(); let n = 0; const sair = s.subscribe(() => n++); s.start('SA', 'sem'); igual(n, 1); s.setInput({ w: 10 }); igual(n, 1); s.bump('w', 1); igual(n, 2); sair(); s.logSet(); igual(n, 2);
+  const { s } = banco(); let n = 0; const sair = s.subscribe(() => n++); s.entrar("SA", "sem"); igual(n, 2); s.setInput({ w: 10 }); igual(n, 2); s.bump("w", 1); igual(n, 3); sair(); s.logSet(); igual(n, 3);
 });
 teste('Quem lê não consegue alterar o estado', () => {
-  const { s } = banco(); s.start('SA', 'sem'); serie(s, 40, 8); const w = s.workout(); w.exercicio.feitas[0].w = 999; w.descanso.fim = 0; igual(s.workout().exercicio.feitas[0].w, 40); certo(s.workout().descanso.fim > 0, 'descanso');
+  const { s } = banco(); s.entrar('SA', 'sem'); serie(s, 40, 8); const w = s.workout(); w.exercicio.feitas[0].w = 999; w.descanso.fim = 0; igual(s.workout().exercicio.feitas[0].w, 40); certo(s.workout().descanso.fim > 0, 'descanso');
+});
+
+teste('Sugestão: parte da maior carga feita na faixa', () => {
+  const g = (...sets) => sugere([supino(0, 0, 0, { esforco: 'ponto', sets: sets.map(([w, r]) => ({ w, r })) })]);
+  espera(g([80, 10], [80, 10], [70, 10]), 'hold', 80); igual(g([80, 10], [80, 8], [70, 9]).entrada, { w: 80, r: 10 });
+  espera(g([78, 10], [80, 10], [80, 10]), 'hold', 80); espera(g([80, 10], [80, 10], [80, 10]), 'up', 82);
+  espera(g([100, 3], [80, 8], [80, 8]), 'down', 80); espera(g([80, 5], [80, 5], [70, 6]), 'down', 70); espera(g([80, 6], [80, 5], [80, 5]), 'down', 78);
+  const h = [supino(0, 0, 0, { sets: [{ w: 80, r: 10 }, { w: 70, r: 9 }] })]; espera(sugere(h, { dor: 'forte' }), 'pain', 70);
+  espera(sugere([sessao([{ slot: 'SC5', ex: 'triceps_polia', sets: [{ w: 25, r: 15 }, { w: 20, r: 15 }] }], { day: 'SC' })], { slot: 'SA6' }), 'ref', 25);
+});
+
+/* ---------- Lista, ordem e alternar ---------- */
+const nomes = s => s.workout().lista.map(l => l.slotId);
+teste('Lista: abre no começo e quando tudo está feito, sem encerrar sozinha', () => {
+  const b = banco(); b.s.start('SA', 'sem'); igual(b.s.workout().passo, 'lista'); b.abrir(); igual(b.s.workout().passo, 'lista');
+  b.s.goTo('SA1'); while (b.s.workout().passo !== 'lista') completar(b.s);
+  certo(b.s.workout().lista.every(l => l.estado === 'feito'), 'tudo feito'); igual(b.s.workout().encerrando, false);
+  b.s.encerrar(); igual(b.s.workout().passo, 'fim'); b.s.voltarAoTreino(); igual(b.s.workout().passo, 'lista');
+});
+teste('Fazer depois: segue pendente e volta depois dos outros', () => {
+  const b = banco(); let { s } = b; s.start('SA', 'sem'); s.goTo('SA1'); s.adiar(); igual([s.workout().exercicio.slotId, s.workout().lista[0].estado, s.workout().lista[0].depois], ['SA2', 'pendente', true]);
+  s.goTo('SA6'); completar(s); completar(s); igual(s.workout().exercicio.slotId, 'SA2'); s.adiar(); for (const id of ['SA3', 'SA4', 'SA5']) { igual(s.workout().exercicio.slotId, id); completar(s); }
+  b.abrir(); s = b.s; igual(s.workout().exercicio.slotId, 'SA1', 'o primeiro adiado'); igual(s.workout().lista[0].depois, false);
+  s.adiar(); igual(s.workout().exercicio.slotId, 'SA2'); completar(s); igual(s.workout().exercicio.slotId, 'SA1'); s.adiar(); igual(s.workout().passo, 'lista', 'era o único'); igual(s.workout().lista[0].estado, 'pendente');
+});
+teste('Escolher outro no descanso: o descanso continua e o escolhido vem depois', () => {
+  const b = banco(); b.s.start('SA', 'sem'); b.s.goTo('SA1'); serie(b.s, 40, 8); b.s.goTo('SA3'); b.abrir();
+  const w = b.s.workout(); igual([w.passo, w.descanso.fim, w.seguinte.nome], ['descanso', SEG + 150000, 'Remada com halteres, peito apoiado']);
+  b.s.restDone(); igual([b.s.workout().passo, b.s.workout().exercicio.slotId], ['exercicio', 'SA3']);
+  serie(b.s, 10, 8); b.s.goTo('SA3'); b.s.restDone(); igual(b.s.workout().exercicio.proximaSerie, 2, 'a escolha vale uma vez');
+});
+teste('Formato v4: treino parado no fim ou com pulados abre na lista', () => {
+  const d = { id: '1', date: '2026-01-05', day: 'SA', painBefore: 0, entries: { SA2: { ex: 'puxada', sets: series(3, 40, 8), esforco: 'ponto' } }, inputs: {}, pulados: ['SA1'], ultima: null, passo: 'fim', atual: 'SA7', descanso: null, voltarPara: null };
+  const { s } = banco({ sessions: [], draft: d }), w = s.workout(); igual([w.passo, w.lista[0].estado, w.lista[1].feitas], ['lista', 'pendente', 3]); s.goTo('SA1'); igual(s.workout().exercicio.slotId, 'SA1');
+});
+teste('Ordem: vale para o Início, o treino e as próximas semanas', () => {
+  const b = banco(), nova = ['SA3', 'SA1', 'SA2', 'SA4', 'SA5', 'SA7', 'SA6']; igual(b.s.reordenar('SA', nova).ok, true); b.abrir();
+  igual(b.s.week().dias[0].exercicios.map(e => e.slotId), nova); igual([b.s.week().dias[0].mudou, b.s.week().dias[1].mudou], [true, false]);
+  b.s.start('SA', 'sem'); igual(nomes(b.s), nova); b.s.goTo('SA3'); completar(b.s); igual(b.s.workout().exercicio.slotId, 'SA1'); b.s.finish('sem');
+  igual(b.s.ordemOriginal('SA').ok, true); igual(b.s.week().dias[0].mudou, false); igual(b.lido().ordem, {});
+  b.s.reordenar('SA', DAYS[0].slots.map(x => x.id)); igual(b.lido().ordem, {}, 'igual à original'); igual(b.s.reordenar('ZZ', []).ok, false);
+});
+teste('Ordem: ignora item estranho ou repetido e completa o que falta', () => {
+  const { s } = banco({ sessions: [], ordem: { SA: ['SA5', 'XX', 'SA5', 'SA1'], IA: 'x', ZZ: [] } });
+  igual(s.week().dias[0].exercicios.map(e => e.slotId), ['SA5', 'SA1', 'SA2', 'SA3', 'SA4', 'SA6', 'SA7']); igual(s.week().dias[1].exercicios.length, 5);
+});
+teste('Ordem: vai e volta no backup', async () => {
+  const a = banco(), b = banco(); a.s.reordenar('IA', ['IA5', 'IA1', 'IA3', 'IA7', 'IA4']); const r = await b.s.readBackupFile(a.s.exportBackup()); b.s.restore(r.dados);
+  igual(b.s.week().dias[1].exercicios[0].slotId, 'IA5'); const velho = await b.s.readBackupFile(new File([JSON.stringify({ app: 'anilha', sessions: [] })], 'b.json')); b.s.restore(velho.dados); igual(b.s.week().dias[1].mudou, false);
+});
+teste('Alternar: uma série de cada, com descanso entre elas', () => {
+  const b = banco(); b.s.start('SA', 'sem'); igual(b.s.alternar('SA6', 'SA7').ok, true); b.abrir(); const { s } = b;
+  s.goTo('SA6'); igual(s.workout().exercicio.alterna, 'Rosca com halteres'); serie(s, 20, 12);
+  igual([s.workout().passo, s.workout().descanso.total, s.workout().seguinte.nome], ['descanso', 60, 'Rosca com halteres']); s.restDone(); igual(s.workout().exercicio.slotId, 'SA7');
+  serie(s, 10, 12); s.restDone(); igual([s.workout().exercicio.slotId, s.workout().exercicio.proximaSerie], ['SA6', 2]); serie(s, 20, 12); igual(s.workout().passo, 'esforco'); s.rate('ponto');
+  igual([s.workout().passo, s.workout().seguinte.nome], ['descanso', 'Rosca com halteres']); s.restDone(); serie(s, 10, 12); s.rate('ponto'); s.skipRest(); igual(s.workout().exercicio.slotId, 'SA1', 'par terminado segue a lista');
+});
+teste('Alternar: com séries desiguais, as que sobram seguem no mesmo exercício', () => {
+  const { s } = banco(); s.start('SA', 'sem'); igual(s.alternar('SA7', 'SA2').ok, false, 'bíceps ajuda na puxada'); igual(s.alternar('SA5', 'SA7').ok, true); s.goTo('SA5');
+  const vez = []; while (vez.length < 5) { vez.push(s.workout().exercicio.slotId); serie(s, 10, 12); if (s.workout().passo === 'esforco') s.rate('ponto'); s.skipRest(); } igual(vez, ['SA5', 'SA7', 'SA5', 'SA7', 'SA5']);
+});
+teste('Alternar: recusa par inválido, sugere tríceps com rosca e deixa parar', () => {
+  const { s } = banco(); s.start('SA', 'sem'); for (const [a, c] of [['SA1', 'SA4'], ['SA6', 'SA6'], ['SA6', 'IA1'], ['SA1', 'SA6']]) { const r = s.alternar(a, c); igual(r.ok, false, a + c); certo(r.msg, 'mensagem'); }
+  const p = s.pares(); igual(p.sugerido.map(x => x.slotId), ['SA6', 'SA7']); igual(p.itens.find(x => x.slotId === 'SA6').com.map(x => x.slotId), ['SA2', 'SA3', 'SA5', 'SA7']);
+  s.alternar('SA6', 'SA7'); igual(s.workout().lista[5].alterna, 'Rosca com halteres'); igual(s.pararDeAlternar().ok, true); igual(s.workout().lista[5].alterna, null);
+  s.goTo('SA6'); completar(s); igual(s.pares().sugerido, null); s.discard();
+  s.swapSlot('IA1', 'agach_smith'); s.start('IA', 'sem'); igual(s.alternar('IA5', 'IA3').ok, true); igual(s.alternar('IA4', 'IA7').ok, true);
+});
+teste('Alternar: adiar desfaz o par, trocar o exercício não', () => {
+  const { s } = banco(); s.start('SB', 'sem'); igual(s.alternar('SB3', 'SB10').ok, true); s.goTo('SB3'); s.adiar(); igual(s.workout().lista.some(l => l.alterna), false);
+  s.discard(); s.start('IA', 'sem'); s.alternar('IA1', 'IA3'); s.goTo('IA1'); s.swap('agach_smith'); certo(s.workout().exercicio.alterna, 'continua compatível');
+  s.discard(); s.start('SC', 'sem'); igual(s.alternar('SC3', 'SC5').ok, true); s.goTo('SC3'); s.swap('crucifixo'); certo(s.workout().exercicio.alterna, 'crucifixo');
+});
+
+/* ---------- Treinos salvos ---------- */
+teste('Treino salvo: abre com as séries e a correção refaz marca, gráfico e sugestão', () => {
+  const b = banco({ sessions: [sessao([{ slot: 'SA1', ex: 'supino_reto', esforco: 'ponto', sets: series(3, 400, 10) }, { slot: 'SA2', ex: 'puxada', sets: series(1, 45, 8) }], { id: 'k' })] }), { s } = b;
+  igual(s.treinoSalvo('k'), { id: 'k', data: '2025-12-29', nome: 'Superior A', day: 'SA', dorAntes: 0, dorDepois: 0, exercicios: [{ nome: 'Supino reto com barra', tempo: false, porLado: false, min: 6, max: 10, cargaLabel: 'some a barra e os discos', passoCarga: 2, feitas: series(3, 400, 10) }, { nome: 'Puxada alta', tempo: false, porLado: false, min: 6, max: 10, cargaLabel: 'número marcado na máquina', passoCarga: 2.5, feitas: series(1, 45, 8) }] });
+  for (let i = 0; i < 3; i++) igual(s.corrigirSalvo('k', 0, i, { w: '40', r: '10' }), { ok: true }); b.abrir();
+  igual(b.s.cartoes()[0].melhor, { w: 40, r: 10 }); igual(b.s.exerciseHistory('supino_reto').pontos[0].valor, 40); b.s.start('SA', 'sem'); b.s.goTo('SA1'); igual(b.s.workout().exercicio.sugestao.w, 42);
+});
+teste('Treino salvo: valida, apaga série e protege a última', () => {
+  const b = banco({ sessions: [sessao([{ slot: 'SA1', ex: 'supino_reto', sets: series(2, 40, 10) }, { slot: 'SA2', ex: 'puxada', sets: series(1, 45, 8) }], { id: 'k' })] }), { s } = b;
+  igual(s.corrigirSalvo('k', 0, 0, { w: '', r: '8' }).campo, 'w'); igual(s.corrigirSalvo('k', 0, 0, { w: '40', r: '0' }).campo, 'r'); igual(s.corrigirSalvo('k', 0, 9, { w: 1, r: 1 }).ok, false); igual(s.corrigirSalvo('x', 0, 0, { w: 1, r: 1 }).ok, false); igual(s.treinoSalvo('x'), null);
+  igual(s.apagarSalva('k', 1, 0).ok, true); igual(s.treinoSalvo('k').exercicios.length, 1); s.apagarSalva('k', 0, 0); const r = s.apagarSalva('k', 0, 0); igual(r.ok, false); certo(r.msg, 'mensagem'); igual(b.lido().sessions[0].entries[0].sets.length, 1);
 });
 
 /* ---------- Semana, evolução e ajustes ---------- */
@@ -405,7 +491,7 @@ teste('Evolução: melhor série por treino e apagar treino', () => {
   const ids = s.progress().sessoes.map(x => x.id); igual(new Set(ids).size, 2, 'ids repetidos são separados'); s.deleteSession(ids[0]); igual(s.progress().sessoes.map(x => x.data), ['2025-12-29']);
 });
 teste('Marcas: só o que supera o histórico, na faixa, e nunca com dor', () => {
-  const fim = (w, r, { antes = 'sem', depois = 'sem', hist = [supino(3, 40, 8)] } = {}) => { const { s } = banco({ sessions: hist }); s.start('SA', antes); serie(s, w, r); return s.finish(depois); };
+  const fim = (w, r, { antes = 'sem', depois = 'sem', hist = [supino(3, 40, 8)] } = {}) => { const { s } = banco({ sessions: hist }); s.entrar('SA', antes); serie(s, w, r); return s.finish(depois); };
   const nova = [{ nome: 'Supino reto com barra', tempo: false, w: 42, r: 8 }];
   igual(fim(42, 8).marcas, nova, 'mais carga'); igual(fim(40, 9).marcas.length, 1, 'mais repetições'); igual(fim(40, 8).marcas, [], 'empate'); igual(fim(38, 12).marcas, [], 'menos carga');
   igual(fim(60, 2).marcas, [], 'abaixo da faixa'); igual(fim(42, 8, { antes: 'leve' }).marcas, [], 'piorou antes'); igual(fim(42, 8, { depois: 'moderada' }).marcas, [], 'dor no fim');
@@ -413,11 +499,11 @@ teste('Marcas: só o que supera o histórico, na faixa, e nunca com dor', () => 
 });
 teste('Última carga: a maior da última vez, em qualquer dia, sem contar o treino aberto', () => {
   const { s } = banco({ sessions: [supino(3, 90, 6), sessao([{ slot: 'SC2', ex: 'supino_reto', sets: [{ w: 75, r: 8 }, { w: 80, r: 8 }, { w: 70, r: 8 }] }], { id: 'b', date: '2026-01-02', day: 'SC' })] });
-  s.start('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 80); serie(s, 85, 8); igual(s.workout().exercicio.ultimaCarga, 80, 'com série de hoje');
-  s.goTo('SA2'); igual(s.workout().exercicio.ultimaCarga, null, 'nunca feito'); s.finish('sem'); s.start('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 85, 'na vez seguinte');
+  s.entrar('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 80); serie(s, 85, 8); igual(s.workout().exercicio.ultimaCarga, 80, 'com série de hoje'); s.skipRest();
+  s.goTo('SA2'); igual(s.workout().exercicio.ultimaCarga, null, 'nunca feito'); s.finish('sem'); s.entrar('SA', 'sem'); igual(s.workout().exercicio.ultimaCarga, 85, 'na vez seguinte');
 });
 teste('Descanso: próximo exercício com a carga sugerida', () => {
-  const { s } = banco(); s.start('SA', 'sem'); s.setInput({ w: 40, r: 8 }); s.logSet();
+  const { s } = banco(); s.entrar('SA', 'sem'); s.setInput({ w: 40, r: 8 }); s.logSet();
   igual(s.workout().seguinte, { nome: 'Supino reto com barra', serie: 2, series: 3, w: 40 }); s.skipRest(); completar(s, 40, 8);
 });
 teste('Evolução: cartões do mais recente ao mais antigo, com a melhor série', () => {
