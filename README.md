@@ -1,6 +1,6 @@
 # Anilha
 
-Aplicativo de musculação para o celular. Mostra um exercício por vez, registra cada série com um toque, conta o descanso e sugere a carga do próximo treino. Pergunta como está a lombar antes e depois, e segura as cargas quando a dor aumenta. Funciona sem internet e sem login: os treinos ficam só no aparelho, e o backup é um arquivo que a pessoa salva.
+Aplicativo de musculação para o celular. Abre o treino em uma lista, deixa fazer os exercícios em qualquer ordem, registra cada série com um toque, conta o descanso e sugere a carga do próximo treino. Pergunta como está a lombar antes e depois, e segura as cargas quando a dor aumenta. Funciona sem internet e sem login: os treinos ficam só no aparelho, e o backup é um arquivo que a pessoa salva.
 
 É JavaScript puro em módulos. Não há instalação nem etapa de build.
 
@@ -13,7 +13,7 @@ Aplicativo de musculação para o celular. Mostra um exercício por vez, registr
 | `store.js` | Estado e gravação na chave `anilha` do `localStorage`; única porta para os dados |
 | `app.js` | Escolhe a tela, desenha e encaminha os toques e o botão voltar |
 | `telas-treino.js`, `telas-dados.js` | HTML das telas |
-| `ui.js`, `aparelho.js` | Peças de tela e ícones; som, vibração e tela ligada |
+| `ui.js`, `aparelho.js`, `arraste.js` | Peças de tela e ícones; som, vibração e tela ligada; mudar a ordem arrastando |
 | `figuras.js`, `corpo-formas.js` | Desenho do exercício e mapa do corpo; contornos do mapa |
 | `desenhos/` | Duas poses por exercício, em SVG (CC BY-SA 4.0) |
 | `fontes/`, `licencas/` | Letra dos números e títulos; licenças do que veio de fora |
@@ -23,7 +23,7 @@ Aplicativo de musculação para o celular. Mostra um exercício por vez, registr
 
 ## Mudar o treino
 
-Edite `DAYS` em `data.js`. Cada linha é `s(id, exercício, séries, mínimo, máximo, descanso em segundos)`. O exercício precisa existir em `EX`. Não reaproveite o `id` de uma linha para outro exercício: o histórico é ligado a ele. Se tirar um dia, ponha o nome dele em `OLD_DAYS`.
+Edite `DAYS` em `data.js`. Cada linha é `s(id, exercício, séries, mínimo, máximo, descanso em segundos)`. Um sétimo valor, opcional, é o `id` da linha com que ele combina para alternar séries. O exercício precisa existir em `EX`. Não reaproveite o `id` de uma linha para outro exercício: o histórico é ligado a ele. Se tirar um dia, ponha o nome dele em `OLD_DAYS`.
 
 ## Desenho de um exercício
 

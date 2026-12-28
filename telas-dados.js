@@ -5,17 +5,15 @@ import { fmt } from './logic.js';
 import { STUDIES } from './data.js';
 
 /* ---------- Semana ---------- */
-export function semana(s, abertos) {
+export function semana(s, feitos) {
   const quanto = m => m.previstas ? Math.min(1, m.feitas / m.previstas) : m.feitas ? 1 : 0;
   return `<h1 tabindex="-1">Sua semana</h1>
+    <p>${feitos.filter(d => d.feito).length} de ${feitos.length} treinos feitos</p>
     <p class="miudo">Quanto mais azul, mais perto do previsto.</p>
     ${corpo(Object.fromEntries(s.musculos.map(m => [m.id, quanto(m)])))}
     <h2>Séries por músculo</h2>
     <ul class="volume">${s.musculos.map(m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.nome)}</a><i aria-hidden="true" style="--v:${Math.round(quanto(m) * 100)}%"></i><span class="num">${fmt(m.feitas)} de ${fmt(m.previstas)}</span></li>`).join('')}</ul>
-    <p class="miudo">Quando o músculo só ajuda no exercício, cada série conta meia.</p>
-    <h2>Treinos da semana</h2>
-    ${s.dias.map(d => `<details class="dia" data-dia="${esc(d.id)}" ${abertos.has(d.id) ? 'open' : ''}><summary><i class="disco ${esc(d.id)}" aria-hidden="true"></i><span><b>${esc(d.dia)}</b>${esc(d.nome)}</span></summary>
-      <ul class="lista">${d.exercicios.map(e => `<li>${botao('trocaSemana', `<b>${esc(e.nome)}</b><span>${esc(e.faixa)}</span><em>Trocar</em>`, { v: e.slotId, id: `sem-${e.slotId}` })}</li>`).join('')}</ul></details>`).join('')}`;
+    <p class="miudo">Quando o músculo só ajuda no exercício, cada série conta meia. Para trocar um exercício, vá ao Início.</p>`;
 }
 
 /* ---------- Gráfico: uma série, um eixo, tabela ao lado ---------- */
@@ -79,7 +77,8 @@ export function evolucao(p, cartoes, m, { todas, todosEx }) {
     ${exs.length < cartoes.length ? botao('verTodosEx', `Ver os ${cartoes.length} exercícios`, { classe: 'contorno' }) : ''}
     ${p.dor.length ? `<h2>Dor na lombar antes do treino</h2><p class="miudo">0 é sem dor. 10 é a pior dor.</p>${grafico('g-dor', p.dor.map(d => ({ data: d.data, y: d.antes, dito: `${dataCurta(d.data)}: ${fmt(d.antes)} antes${d.depois == null ? '' : `, ${fmt(d.depois)} depois`}` })), 'Dor na lombar antes do treino, de 0 a 10', ['Dia', 'Antes', 'Depois'], p.dor.map(d => [dataCurta(d.data), fmt(d.antes), d.depois == null ? 'Sem registro' : fmt(d.depois)]), [0, 5, 10])}` : ''}
     <h2>Treinos feitos</h2>
-    <ul class="linhas">${lista.map(s => `<li><div><b>${dataCurta(s.data)}, ${esc(s.nome)}</b><span>${plural(s.series, 'série', 'séries')}</span></div>${botao('apagarTreino', 'Apagar', { v: s.id, classe: 'texto', extra: `aria-label="Apagar treino de ${dataCurta(s.data)}"` })}</li>`).join('')}</ul>
+    <p class="miudo">Toque em um treino para ver as séries ou corrigir.</p>
+    <ul class="lista">${lista.map(s => `<li>${botao('abrirTreino', `<b>${dataCurta(s.data)}, ${esc(s.nome)}</b><span>${plural(s.series, 'série', 'séries')}</span>`, { v: s.id, id: `treino-${esc(s.id)}` })}</li>`).join('')}</ul>
     ${lista.length < p.sessoes.length ? botao('verTodos', `Ver todos os ${p.sessoes.length}`, { classe: 'contorno' }) : ''}`;
 }
 

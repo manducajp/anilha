@@ -6,13 +6,14 @@ import { relogio, botao, icone, mostrarErro } from './ui.js';
 import * as T from './telas-treino.js';
 import * as D from './telas-dados.js';
 import { liberarSom, avisar, toque, telaLigada } from './aparelho.js';
+import { ligarArraste } from './arraste.js';
 
 const $ = s => document.querySelector(s);
 const tela = $('#tela'), folha = $('#folha'), recado = $('#recado'), voz = $('#voz');
 
 // Só estado de navegação. O treino em si fica no store, que grava a cada ação.
 const ui = { secao: 'inicio', fora: false, diaEscolhido: null, lombarDe: null, avisoVisto: false, extraEm: null,
-  resumo: null, todas: false, todosEx: false, abertos: new Set(), confirmar: null };
+  lista: false, encerrarAssim: false, resumo: null, todas: false, todosEx: false, confirmar: null };
 let treino = null, chave = '', trocouEm = 0;
 
 const SECOES = { inicio: 'Início', semana: 'Semana', evolucao: 'Evolução', mais: 'Mais' };
@@ -22,7 +23,8 @@ function telaAtual() {
   if (ui.resumo) return 'resumo';
   if (treino && !ui.fora) {
     if (treino.dorPiorou && !ui.avisoVisto && treino.lista.every(l => !l.feitas)) return 'aviso';
-    return treino.passo;
+    if (treino.passo === 'fim') return !ui.encerrarAssim && treino.completos < treino.total && treino.lista.some(l => l.feitas) ? 'faltam' : 'fim';
+    return ui.lista ? 'lista' : treino.passo; // a lista também abre por cima do exercício ou do descanso, sem mexer neles
   }
   return ui.lombarDe ? 'lombar' : ui.secao;
 }
@@ -45,13 +47,15 @@ function html(qual) {
     case 'exercicio': return T.exercicio(treino, ui.extraEm === pontoAtual());
     case 'descanso': return T.descanso(treino, faltaDescanso());
     case 'esforco': return T.esforco(treino);
+    case 'lista': return T.lista(treino, treino.passo === 'descanso' ? faltaDescanso() : null, store.pares());
+    case 'faltam': return T.faltam(treino);
     case 'fim': return T.fim(treino);
     case 'lombar': return T.lombar(store.home().dias.find(d => d.id === ui.lombarDe).nome);
-    case 'semana': return D.semana(store.week(), ui.abertos);
+    case 'semana': return D.semana(store.week(), store.home().dias);
     case 'evolucao': return D.evolucao(store.progress(), store.cartoes(), store.mural(), ui);
     case 'mais': return D.mais(store.backupInfo(), store.progress().sessoes.length > 0, matchMedia('(display-mode: standalone)').matches || navigator.standalone);
     case 'ciencia': return D.ciencia();
-    default: { const h = store.home(); return T.inicio(h, diaNaTela(h), !!ui.diaEscolhido && ui.diaEscolhido !== h.day.id); }
+    default: { const h = store.home(), dia = diaNaTela(h); return T.inicio(h, dia, !!ui.diaEscolhido && ui.diaEscolhido !== h.day.id, store.week().dias.find(d => d.id === dia.id)); }
   }
 }
 
@@ -82,10 +86,10 @@ function desenhar() {
 
 const falar = t => { voz.textContent = ''; setTimeout(() => { voz.textContent = t; }, 60); };
 let recadoT;
-function avisarNaTela(texto, act, rotulo, v = '') {
-  recado.innerHTML = `<p></p>${act ? botao(act, rotulo, { v }) : ''}`;
+function avisarNaTela(texto, act, rotulo) {
+  recado.innerHTML = `<p></p>${act ? botao(act, rotulo) : ''}`;
   recado.firstChild.textContent = texto; recado.hidden = false; falar(texto);
-  clearTimeout(recadoT); recadoT = setTimeout(() => { recado.hidden = true; }, 7000);
+  clearTimeout(recadoT); recadoT = setTimeout(() => { recado.hidden = true; }, 4000);
 }
 
 // Toda ação do store responde {ok}. Se não deu certo, a pessoa precisa saber, e o aviso fica até ela fechar.
@@ -102,7 +106,7 @@ history.scrollRestoration = 'manual';
 let recuando = false;
 function nivel() {
   const qual = telaAtual();
-  return (qual === 'inicio' ? 0 : qual === 'ciencia' || (qual === 'fim' && treino.encerrando) ? 2 : 1) + (folha.open ? 1 : 0);
+  return (qual === 'inicio' ? 0 : ['ciencia', 'faltam', 'fim'].includes(qual) || (qual === 'lista' && ui.lista) ? 2 : 1) + (folha.open ? 1 : 0);
 }
 function ajustarHistorico() {
   if (recuando) return; // o popstate deste recuo chama de novo
@@ -117,7 +121,8 @@ function voltar() {
   else if (qual === 'lombar') ACOES.cancelarInicio();
   else if (qual === 'ciencia') ACOES.secao('mais');
   else if (qual in SECOES) ACOES.secao('inicio');
-  else if (qual === 'fim' && treino.encerrando) ACOES.voltarTreino();
+  else if (qual === 'fim' || qual === 'faltam') ACOES.voltarTreino();
+  else if (qual === 'lista' && ui.lista) ACOES.fecharLista();
   else ACOES.pausar();
 }
 addEventListener('popstate', e => {
@@ -128,10 +133,10 @@ addEventListener('popstate', e => {
 
 /* ---------- Folhas ---------- */
 let abriu = '';
-function abrirFolha(conteudo) {
+function abrirFolha(conteudo, dia = treino && !ui.fora ? corDoTreino() : '') {
   if (!folha.open) abriu = document.activeElement?.id || '';
   folha.innerHTML = conteudo;
-  folha.className = treino && !ui.fora ? corDoTreino() : '';
+  folha.className = dia;
   recado.hidden = true;
   if (!folha.open) folha.showModal();
   ajustarHistorico();
@@ -168,7 +173,7 @@ function mudar(campo, passo) {
 }
 
 /* ---------- Ações dos botões ---------- */
-const sairDoTreino = () => { Object.assign(ui, { fora: false, diaEscolhido: null, lombarDe: null, secao: 'inicio' }); };
+const sairDoTreino = () => { Object.assign(ui, { fora: false, lista: false, diaEscolhido: null, lombarDe: null, secao: 'inicio' }); };
 
 const ACOES = {
   secao: v => { ui.secao = v; ui.todas = ui.todosEx = false; desenhar(); },
@@ -177,7 +182,7 @@ const ACOES = {
   cancelarInicio: () => { ui.lombarDe = null; desenhar(); },
   dorAntes: v => {
     const antes = { ...ui };
-    Object.assign(ui, { lombarDe: null, fora: false, avisoVisto: false });
+    Object.assign(ui, { lombarDe: null, fora: false, avisoVisto: false, lista: false });
     if (!deuCerto(store.start(antes.lombarDe, v))) Object.assign(ui, antes);
     desenhar();
   },
@@ -200,8 +205,12 @@ const ACOES = {
   pularDescanso: () => deuCerto(store.skipRest()),
   esforco: v => deuCerto(store.rate(v)),
 
-  menu: () => abrirFolha(T.folhaMenu(treino)),
-  irPara: v => { fecharFolha(); ui.extraEm = null; deuCerto(store.goTo(v)); },
+  lista: () => { ui.lista = true; desenhar(); },
+  fecharLista: () => { ui.lista = false; desenhar(); },
+  irPara: v => { ui.extraEm = null; ui.lista = false; if (!deuCerto(store.goTo(v))) desenhar(); },
+  abrirAlternar: v => { const p = store.pares(); abrirFolha(T.folhaAlternar(p, p.itens.find(x => x.slotId === v))); },
+  alternarPar: v => { fecharFolha(); deuCerto(store.alternar(...v.split(' ')), 'Pronto: uma série de cada'); },
+  pararDeAlternar: () => deuCerto(store.pararDeAlternar()),
   como: () => abrirFolha(T.folhaComo(treino.exercicio)),
   trocar: () => abrirFolha(T.folhaTroca(treino.exercicio, 'fazerTroca')),
   fazerTroca: v => {
@@ -209,16 +218,11 @@ const ACOES = {
     if (!r.ok) { $('#folha-erro').textContent = r.msg; return; }
     fecharFolha();
   },
-  pular: () => {
-    const { nome, slotId } = treino.exercicio;
-    if (!deuCerto(store.skipExercise())) return;
-    if (treino.passo === 'fim') recado.hidden = true; // o fim já oferece voltar
-    else avisarNaTela(`Pulado: ${nome}`, 'despular', 'Voltar a ele', slotId);
-  },
-  seguir: () => deuCerto(store.skipExercise()),
+  adiar: () => { const { nome } = treino.exercicio; deuCerto(store.adiar(), `${nome} ficou para depois`); },
+  seguir: () => deuCerto(store.seguir()),
   abrirExtra: () => { ui.extraEm = pontoAtual(); desenhar(); },
   fecharExtra: () => { ui.extraEm = null; desenhar(); },
-  despular: v => { recado.hidden = true; deuCerto(store.goTo(v)); },
+
   fecharRecado: () => { recado.hidden = true; },
 
   corrigir: v => abrirFolha(T.folhaCorrigir(treino.exercicio, +v)),
@@ -227,14 +231,24 @@ const ACOES = {
     const passo = el.id === 'cw' ? +f.dataset.passo : f.dataset.tempo ? 5 : 1;
     el.value = fmt(Math.max(0, (parseNum(el.value) ?? 0) + passo * v)); mostrarErro(el.id, ''); falar(el.value);
   },
-  apagarSerie: v => { fecharFolha(); deuCerto(store.removeSet(+v), 'Série apagada'); },
-
-  pedirEncerrar: () => {
-    const f = treino.lista.reduce((a, l) => a + l.feitas, 0), t = treino.lista.reduce((a, l) => a + l.series, 0);
-    if (!f) { fecharFolha(); deuCerto(store.encerrar()); return; }
-    confirmar({ titulo: 'Encerrar agora?', texto: `Você fez ${f} de ${t} séries. Elas serão salvas.`, sim: 'Encerrar treino', nao: 'Continuar treinando',
-      fazer: () => deuCerto(store.encerrar()) });
+  apagarSerie: v => {
+    const { salvo, e } = $('#folha form').dataset;
+    if (salvo) {
+      const r = store.apagarSalva(salvo, +e, +v);
+      if (!r.ok) { $('#folha-erro').textContent = r.msg; return; }
+      ACOES.abrirTreino(salvo); falar('Série apagada'); return;
+    }
+    fecharFolha(); deuCerto(store.removeSet(+v), 'Série apagada');
   },
+  abrirTreino: id => { const t = store.treinoSalvo(id); if (t) abrirFolha(T.folhaTreino(t), t.day); },
+  corrigirSalvo: (v, b) => {
+    const [e, i] = v.split(' ').map(Number), { id } = b.dataset, t = store.treinoSalvo(id);
+    abrirFolha(T.folhaCorrigir(t.exercicios[e], i, { id, e }), t.day);
+  },
+  ordemOriginal: v => deuCerto(store.ordemOriginal(v), 'Ordem original de volta'),
+
+  encerrar: () => { ui.encerrarAssim = false; deuCerto(store.encerrar()); },
+  encerrarAssim: () => { ui.encerrarAssim = true; desenhar(); },
   voltarTreino: () => deuCerto(store.voltarAoTreino()),
   pedirDescarte: () => {
     const fazer = () => { if (!deuCerto(store.discard(), 'Treino descartado')) return; sairDoTreino(); desenhar(); };
@@ -307,9 +321,10 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const { form, v } = e.target.dataset;
   if (form === 'corrigir') {
-    const r = store.editSet(+v, { w: $('#cw').value, r: $('#cr').value });
+    const { salvo, e: ex } = e.target.dataset, novo = { w: $('#cw').value, r: $('#cr').value };
+    const r = salvo ? store.corrigirSalvo(salvo, +ex, +v, novo) : store.editSet(+v, novo);
     if (!r.ok) { if (r.campo) mostrarErro(`c${r.campo}`, r.msg); else { fecharFolha(); deuCerto(r); } return; }
-    fecharFolha(); avisarNaTela('Série corrigida');
+    if (salvo) { ACOES.abrirTreino(salvo); falar('Série corrigida'); } else { fecharFolha(); avisarNaTela('Série corrigida'); }
   }
   if (form === 'ajustes') {
     const r = store.saveSettings(v, { incremento: $('#inc').value, link: $('#lnk').value });
@@ -318,13 +333,14 @@ document.addEventListener('submit', e => {
   }
 });
 
-document.addEventListener('toggle', e => {
-  const { dia } = e.target.dataset || {};
-  if (dia) ui.abertos[e.target.open ? 'add' : 'delete'](dia);
-}, true);
+ligarArraste(tela, (dia, ids, slot) => {
+  if (!deuCerto(store.reordenar(dia, ids))) { desenhar(); return; }
+  const li = tela.querySelector(`.ordem [data-slot="${slot}"]`);
+  li?.querySelector('[data-alca]').focus({ preventScroll: true });
+  falar(`${li?.querySelector('b').textContent}, posição ${ids.indexOf(slot) + 1} de ${ids.length}`);
+});
 
 document.addEventListener('change', async e => {
-
   if (e.target.id === 'arquivo' && e.target.files[0]) {
     const r = await store.readBackupFile(e.target.files[0]); e.target.value = '';
     if (!r.ok) { avisarNaTela(r.msg); return; }
@@ -357,7 +373,8 @@ function bater() {
   }
   const el = $('#falta'); if (!el) return;
   if (el.textContent !== relogio(falta)) el.textContent = relogio(falta);
-  $('#anel').style.strokeDashoffset = 1 - falta / Math.max(treino.descanso.total, 1);
+  const anel = $('#anel'); // na lista, o descanso aparece só em números
+  if (anel) anel.style.strokeDashoffset = 1 - falta / Math.max(treino.descanso.total, 1);
 }
 setInterval(bater, 250);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { bater(); if (!treino) desenhar(); } });
