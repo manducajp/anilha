@@ -35,7 +35,7 @@ export function inicio(h, dia, escolhido, plano) {
     <p class="miudo">Arraste ${icone('alca')} para mudar a ordem. Ela vale para as próximas semanas.</p>
     <ul class="ordem" data-dia="${esc(dia.id)}" aria-labelledby="exercicios">${plano.exercicios.map(e => `<li data-slot="${esc(e.slotId)}">
       <button type="button" class="alca" data-alca aria-label="Mudar a posição de ${esc(e.nome)}. Use as setas do teclado.">${icone('alca')}</button>
-      <p><b>${esc(e.nome)}</b><span>${esc(e.faixa)}</span></p>${botao('trocaSemana', 'Trocar', { v: e.slotId, id: `sem-${e.slotId}`, classe: 'texto', extra: `aria-label="Trocar ${esc(e.nome)}"` })}</li>`).join('')}</ul>
+      <p><b>${esc(e.nome)}</b><span>${esc(e.faixa.replace('-', '–'))}</span></p>${botao('trocaSemana', 'Trocar', { v: e.slotId, id: `sem-${e.slotId}`, classe: 'texto', extra: `aria-label="Trocar ${esc(e.nome)}"` })}</li>`).join('')}</ul>
     ${plano.mudou ? botao('ordemOriginal', `${icone('desfazer')}Voltar à ordem original`, { v: dia.id, classe: 'tecla' }) : ''}`}
   </section>`;
 }

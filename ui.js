@@ -6,11 +6,11 @@ export const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
 export const dataCurta = d => d.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 export const relogio = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export const serieTxt = (ex, s) => {
-  const r = ex.tempo ? `${s.r} s` : plural(s.r, 'repetição', 'repetições');
-  return s.w ? `${fmt(s.w)} kg, ${r}` : r;
+  const r = ex.tempo ? `${s.r}\u00a0s` : plural(s.r, 'repetição', 'repetições');
+  return s.w ? `${fmt(s.w)}\u00a0kg, ${r}` : r;
 };
 // A marca de um exercício: carga e repetições, ou o que ele medir.
-export const marcaTxt = m => `${m.w ? `${fmt(m.w)} kg × ` : ''}${m.tempo ? `${m.r} s` : m.w ? m.r : plural(m.r, 'repetição', 'repetições')}`;
+export const marcaTxt = m => `${m.w ? `${fmt(m.w)}\u00a0kg × ` : ''}${m.tempo ? `${m.r}\u00a0s` : m.w ? m.r : plural(m.r, 'repetição', 'repetições')}`;
 
 // Ícones Phosphor (MIT, Copyright (c) 2023 Phosphor Icons). Texto em licencas/MIT-Phosphor.txt.
 const IC = {
