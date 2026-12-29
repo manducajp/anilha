@@ -139,7 +139,7 @@ teste('Início: dia de treino, descanso e fim de semana', () => {
   const h = banco().s.home();
   igual([h.rest, h.day.id, h.emAndamento, h.feitoNaSemana], [false, 'SA', false, false]);
   igual(h.day, { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', dia: 'Segunda', exercicios: 7, series: 18 });
-  const q = banco(undefined, SEG + 2 * DIA).s.home(); igual([q.rest, q.day.id], [true, 'SB']);
+
   const feita = { sessions: [supino(3, 40, 8), { ...supino(3, 40, 8), id: 'b', date: '2026-01-05' }] };
   for (const d of [5, 6]) { const x = banco(feita, SEG + d * DIA).s.home(); igual([x.rest, x.day.id, x.feitoNaSemana, x.dias[0].feito], [true, 'SA', false, true], `dia ${d}`); }
   igual(banco(feita).s.home().feitoNaSemana, true); igual(banco(feita, SEG + 7 * DIA).s.home().dias[0].feito, false);
@@ -151,8 +151,19 @@ teste('Início: não começa por cima de um treino aberto nem com dados inválid
   igual([s.home().emAndamento, s.home().day.id], [true, 'SB']); igual(s.discard().ok, true); igual(s.workout(), null);
 });
 
+teste('Superior D: quarta-feira, entre o Inferior e o Superior B', () => {
+  const h = banco(undefined, SEG + 2 * DIA).s.home(); igual([h.rest, h.day], [false, { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', dia: 'Quarta', exercicios: 5, series: 13 }]);
+  igual(h.dias.map(d => d.curto), ['Seg', 'Ter', 'Qua', 'Qui', 'Sex']);
+  const de = n => banco().s.week().musculos.find(m => m.nome === n).previstas;
+  igual(['Deltoide anterior', 'Deltoide lateral', 'Deltoide posterior', 'Tríceps', 'Bíceps'].map(de), [8, 10.5, 10, 13.5, 14]);
+  certo(DAYS.flatMap(d => d.slots).every(s => EX[s.ex].alt.every(a => EX[a])), 'trocas existem');
+});
+teste('Superior D: a carga já usada em outro dia serve de ponto de partida', () => {
+  espera(sugere([sessao([{ slot: 'SA5', ex: 'elev_lateral', sets: series(3, 8, 12) }])], { slot: 'SD2', dia: 'SD' }), 'ref', 8);
+});
+
 /* ---------- Fluxo do treino ---------- */
-teste('Fluxo completo dos quatro dias, reabrindo depois de cada ação', () => {
+teste('Fluxo completo de todos os dias, reabrindo depois de cada ação', () => {
   for (const d of DAYS) {
     const b = banco(); b.s.entrar(d.id, 'sem');
     const passos = new Set(); let n = 0;
@@ -600,7 +611,7 @@ teste('Treino salvo: valida, apaga série e protege a última', () => {
 /* ---------- Semana, evolução e ajustes ---------- */
 teste('Semana: volume feito e previsto', () => {
   const m = banco({ sessions: [{ ...supino(3, 40, 8), date: '2026-01-05' }, supino(3, 40, 8)] }).s.week(), de = n => m.musculos.find(x => x.nome === n);
-  igual(de('Peito').feitas, 3); igual(de('Tríceps').feitas, 1.5); igual(de('Peito').previstas, 13); igual(m.dias.length, 4); igual(m.dias[2].exercicios[5].faixa, '2 × 20-40 s por lado');
+  igual(de('Peito').feitas, 3); igual(de('Tríceps').feitas, 1.5); igual(de('Peito').previstas, 13); igual(m.dias.length, 5); igual(m.dias[3].exercicios[5].faixa, '2 × 20-40 s por lado');
 });
 teste('Evolução: melhor série por treino e apagar treino', () => {
   const b = banco({ sessions: [sessao([{ slot: 'SA1', ex: 'supino_reto', sets: [{ w: 40, r: 8 }, { w: 42, r: 6 }, { w: 42, r: 7 }] }, { slot: 'SB10', ex: 'prancha', sets: series(1, 0, 30) }]), { ...supino(1, 44, 6), date: '2026-01-02' }] }), { s } = b;
@@ -631,7 +642,7 @@ teste('Evolução: cartões do mais recente ao mais antigo, com a melhor série'
 });
 teste('Mural: 12 semanas, com o treino antigo na linha vaga', () => {
   const { s } = banco({ sessions: [supino(1, 40, 8), sessao(supino(1, 40, 8).entries, { id: 'c', date: '2026-01-02', day: 'IB' }), sessao(supino(1, 40, 8).entries, { id: 'd', date: '2026-01-05' })] }), m = s.mural();
-  igual(m.semanas.length, 12); igual(m.semanas.slice(-2), [['SA', null, null, 'antigo'], ['SA', null, null, null]]); igual([m.total, m.desde], [3, '2025-12-29']); igual(m.semanas[0], [null, null, null, null]);
+  igual(m.semanas.length, 12); igual(m.semanas.slice(-2), [['SA', null, null, null, 'antigo'], ['SA', null, null, null, null]]); igual([m.total, m.desde], [3, '2025-12-29']); igual(m.semanas[0], [null, null, null, null, null]);
   igual(banco().s.mural().desde, null);
 });
 teste('Desenhos e mapa: todo grupo tem forma e todo desenho existe', async () => {

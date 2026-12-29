@@ -29,6 +29,7 @@ export const LOADS = {
 };
 
 const PRESS = { peito: 1, triceps: .5, delt_ant: .5 };
+const OMBRO = { delt_ant: 1, delt_lat: .5, triceps: .5 };
 const PULL = { costas: 1, biceps: .5 };
 const ROW = { costas: 1, biceps: .5, delt_post: .5 };
 const SQUAT = { quadriceps: 1, gluteos: .5 };
@@ -49,6 +50,8 @@ export const EX = {
   supino_incl_smith: { nome: 'Supino inclinado no Smith', carga: 'smith', m: PRESS, dica: 'Banco a cerca de 30 graus, barra descendo na parte alta do peito.', alt: ['supino_incl_halteres', 'supino_smith'] },
   crossover: { nome: 'Crossover', carga: 'polia', m: { peito: 1 }, dica: 'Um pé à frente e abdômen firme, sem arquear.', alt: ['crucifixo'] },
   crucifixo: { nome: 'Crucifixo com halteres', carga: 'halter', m: { peito: 1 }, dica: 'Cotovelos levemente dobrados, até sentir o peito alongar.', alt: ['crossover'] },
+  desenvolvimento: { nome: 'Desenvolvimento sentado com halteres', carga: 'halter', m: OMBRO, dica: 'Encosto quase na vertical e costas inteiras apoiadas. Se a lombar arquear para subir, reduza a carga.', alt: ['desenvolvimento_smith'] },
+  desenvolvimento_smith: { nome: 'Desenvolvimento sentado no Smith', carga: 'smith', m: OMBRO, dica: 'Encosto quase na vertical, barra descendo à frente do rosto até o queixo. Costas sempre apoiadas.', alt: ['desenvolvimento'] },
   elev_lateral: { nome: 'Elevação lateral com halteres', carga: 'halter', m: { delt_lat: 1 }, dica: 'Suba até a linha dos ombros, sem impulso do tronco.', alt: ['elev_lateral_polia'] },
   elev_lateral_polia: { nome: 'Elevação lateral na polia', carga: 'polia', m: { delt_lat: 1 }, porLado: true, dica: 'Polia baixa, cabo passando à frente ou atrás do corpo.', alt: ['elev_lateral'] },
   crucifixo_inverso: { nome: 'Crucifixo inverso, peito apoiado', carga: 'halter', m: { delt_post: 1 }, dica: 'Deitado de frente no banco inclinado. Não faça com o tronco curvado livre.', alt: ['face_pull'] },
@@ -88,6 +91,10 @@ export const DAYS = [
   { id: 'IA', nome: 'Inferior', curto: 'Ter', dia: 'Terça', dow: 2, slots: [
     s('IA1', 'leg_press', 4, 6, 10, 150), s('IA3', 'flexora', 4, 8, 12, 120), s('IA7', 'elev_pelvica', 3, 8, 12, 120),
     s('IA4', 'extensora', 3, 10, 15, 90), s('IA5', 'pant_leg', 3, 10, 15, 75) ] },
+  // Antes de costas e bíceps (quinta) e de peito (sexta): por isso é curto e centrado nos ombros.
+  { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', curto: 'Qua', dia: 'Quarta', dow: 3, slots: [
+    s('SD1', 'desenvolvimento', 3, 8, 12, 120), s('SD2', 'elev_lateral', 3, 10, 15, 75), s('SD3', 'face_pull', 3, 10, 15, 75),
+    s('SD4', 'triceps_unilateral', 2, 10, 15, 60, 'SD5'), s('SD5', 'rosca_inclinada', 2, 10, 15, 60) ] },
   { id: 'SB', nome: 'Superior B', foco: 'Costas e bíceps', curto: 'Qui', dia: 'Quinta', dow: 4, slots: [
     s('SB1', 'barra_fixa', 3, 6, 10, 150), s('SB3', 'remada_baixa', 3, 8, 12, 120), s('SB9', 'remada_unilateral', 2, 8, 12, 90),
     s('SB5', 'crucifixo_inverso', 3, 10, 15, 75), s('SB7', 'rosca_polia', 3, 10, 15, 75), s('SB10', 'prancha_lateral', 2, 20, 40, 60) ] },
@@ -101,7 +108,7 @@ export const OLD_DAYS = { IB: 'Inferior B' };
 export const STUDIES = [
   { regra: 'Cerca de 10 séries semanais por músculo grande', base: 'A diretriz do ACSM reuniu 137 revisões sistemáticas e associou 10 ou mais séries semanais a mais hipertrofia.', limite: 'Mais volume tende a render mais, com ganho cada vez menor. Neste programa, as pernas ficam abaixo de 10, porque têm um só treino por semana.', ref: 'Currier et al., 2026 (ACSM)', doi: '10.1249/MSS.0000000000003897' },
   { regra: 'Série indireta conta 0,5', base: 'Em 67 estudos, contar pela metade as séries que atingem o músculo de forma indireta foi o método que melhor explicou os resultados.', limite: 'Quais exercícios contam como indiretos para cada músculo foi decisão deste app.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
-  { regra: 'Superiores em três dias, inferiores em um', base: 'Frequência maior favorece a força. Para hipertrofia, o efeito foi pequeno ou nulo com volume igual.', limite: 'Um treino de pernas por semana limita sobretudo o volume e o ganho de força delas.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
+  { regra: 'Superiores em quatro dias, inferiores em um', base: 'Frequência maior favorece a força. Para hipertrofia, o efeito foi pequeno ou nulo com volume igual.', limite: 'Um treino de pernas por semana limita sobretudo o volume e o ganho de força delas.', ref: 'Pelland et al., 2026', doi: '10.1007/s40279-025-02344-w' },
   { regra: 'Parar perto da falha, não nela', base: 'O músculo cresce mais quando a série termina mais perto da falha. A força muda pouco com isso.', limite: 'A análise é exploratória, e o ponto ideal exato continua incerto.', ref: 'Robinson et al., 2024', doi: '10.1007/s40279-024-02069-2' },
   { regra: 'A falha total não é necessária', base: 'Quinze estudos não mostraram vantagem de ir até a falha muscular momentânea para hipertrofia.', limite: '', ref: 'Refalo et al., 2023', doi: '10.1007/s40279-022-01784-y' },
   { regra: 'Aquecer com 40% e 80% da carga', base: 'Em 40 homens treinados, uma série de 6 repetições com 40% e outra com 80% da carga do dia rendeu mais no supino do que só a série leve.', limite: 'É um estudo pequeno, com supino e agachamento. Usar a regra nos outros exercícios foi decisão deste app.', ref: 'Ribeiro et al., 2020', doi: '10.3390/ijerph17186882' },

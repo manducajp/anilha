@@ -57,7 +57,7 @@ export function percurso({ valores: v, melhor, tempo }) {
   const un = melhor.w ? 'kg' : tempo ? 's' : 'repetições';
   return `${v[0] === v.at(-1) ? `${fmt(v[0])} ${un}` : `De ${fmt(v[0])} para ${fmt(v.at(-1))} ${un}`} em ${v.length} treinos`;
 }
-export const classeDia = id => ['SA', 'IA', 'SB', 'SC'].includes(id) ? id : 'antigo';
+export const classeDia = id => ['SA', 'IA', 'SB', 'SC', 'SD'].includes(id) ? id : 'antigo';
 
 function mural(m) {
   const n = m.semanas.flat().filter(Boolean).length;
