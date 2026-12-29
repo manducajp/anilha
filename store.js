@@ -17,7 +17,7 @@
 // - readBackupFile devolve uma Promise. progress().sessoes vem da mais recente para a mais antiga.
 // - finish() com falha devolve {ok:false, msg} e mantém o treino aberto.
 import { EX, LOADS, DAYS, OLD_DAYS, MUSCLES } from './data.js';
-import { suggest, slotEx, ordemDe, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, okUrl, round, fmt, num, dataOk, temEx, aceitaZero, ESFORCOS } from './logic.js';
+import { suggest, aquecer, slotEx, ordemDe, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, okUrl, round, fmt, num, dataOk, temEx, aceitaZero, ESFORCOS } from './logic.js';
 
 export const DOR = [
   { id: 'sem', nome: 'Sem dor', valor: 0 }, { id: 'leve', nome: 'Leve', valor: 2 },
@@ -179,6 +179,7 @@ const TEXTO = {
   effort: s => `Mantenha ${carga(s.w)} e termine com mais folga`,
   unrated: s => `Na última vez você não disse se foi fácil ou difícil. Mantenha ${carga(s.w)}`,
   down: s => `Reduza para ${carga(s.to)}`,
+  stall: s => `Há ${s.n} treinos sem avanço. ${s.to ? `Reduza para ${carga(s.to)} e volte a subir` : `${s.w ? `Mantenha ${carga(s.w)}` : 'Continue'} ou troque o exercício`}`,
   low: () => 'Ainda está pesado. Troque por uma versão mais leve',
   cap: s => `Mantenha ${carga(s.w)}, o maior halter, e desça em 3 segundos`,
   timecap: () => 'Tempo máximo atingido. Troque por uma variação mais difícil',
@@ -329,7 +330,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
       const d = st.draft;
       if (!d) return null;
       const dia = dayOf(d.day), slot = atual(d), exId = exDe(st, slot), ex = EX[exId], series = feitas(d, slot);
-      const { kind, texto, w } = sugestao(st, slot, exId);
+      const { kind, texto, w } = sugestao(st, slot, exId), campos = entrada(st, slot, exId);
       const seg = depoisDoDescanso(d), slots = slotsDe(d), alterna = s => { const p = !completo(d, s) && parceiro(d, s); return p ? EX[exDe(st, p)].nome : null; };
       return {
         dayNome: dia.nome, passo: d.passo, encerrando: !!d.voltarPara, iniciado: iniciado(), indice: slots.indexOf(slot), total: slots.length,
@@ -339,7 +340,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
           slotId: slot.id, exId, nome: ex.nome, dica: ex.dica, alterna: alterna(slot), link: linkDe(exId), musculo: musculo(ex).nome,
           exigeLombar: !!ex.lombar, tempo: !!ex.tempo, porLado: !!ex.porLado, cargaLabel: LOADS[ex.carga].label, ultimaCarga: ultimaCarga(exId), passoCarga: passoCarga(st, exId),
           series: slot.series, min: slot.min, max: slot.max, feitas: series.map(s => ({ w: s.w, r: s.r })), proximaSerie: series.length + 1,
-          sugestao: { kind, texto, w }, entrada: entrada(st, slot, exId), trocas: trocas(slot, exId), semTroca: semTroca(st, slot),
+          sugestao: { kind, texto, w }, entrada: campos, aquecer: comSeries(d.entries).length ? null : aquecer(exId, campos.w), trocas: trocas(slot, exId), semTroca: semTroca(st, slot),
         },
         descanso: d.passo === 'descanso' ? { ...d.descanso, aSeguir: seg ? `${EX[exDe(st, seg)].nome}, série ${feitas(d, seg).length + 1} de ${seg.series}` : 'Fim do treino' } : null,
         // O que vem depois do descanso, com a carga já sugerida (null se ainda não houver).
@@ -473,7 +474,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
         const r = {
           ok: true, series: entries.reduce((a, e) => a + e.sets.length, 0), total: dia.slots.reduce((a, s) => a + s.series, 0),
           dor: painWorse(dor.valor, novo.sessions) ? dor.valor > d.painBefore ? 'subiu' : 'alta' : null,
-          sobem: [], reduzem: [], trocar: [], limite: [], buscarReps: false,
+          sobem: [], reduzem: [], trocar: [], travados: [], limite: [], buscarReps: false,
           day: d.day, primeiro: !antes.length, marcas: [],
         };
         if (r.dor) return r;
@@ -491,7 +492,8 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
           if (!slot) continue; // saiu do programa
           const s = suggest(slot, e.ex, novo.sessions, { incs: novo.incs, painNow: dor.valor });
           if (s.kind === 'up') r.sobem.push({ nome, de: s.w, para: s.to });
-          else if (s.kind === 'down') r.reduzem.push({ nome, de: s.w, para: s.to });
+          else if (s.kind === 'stall' && !s.to) r.travados.push(nome);
+          else if (s.kind === 'down' || s.kind === 'stall') r.reduzem.push({ nome, de: s.w, para: s.to });
           else if (s.kind === 'low') r.trocar.push(nome);
           else if (s.kind === 'effort' || e.esforco === 'limite') r.limite.push(nome);
           else if (s.kind === 'hold') r.buscarReps = true;

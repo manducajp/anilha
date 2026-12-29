@@ -161,6 +161,7 @@ function atualizarEntrada(menosEste) {
     if (entrada[k] != null) mostrarErro(k, '');
   }
   $('#feita').textContent = T.rotuloFeita(entrada.w);
+  if ($('#aquecer')) $('#aquecer').textContent = T.aquecimento(treino.exercicio);
 }
 let quieto = false;
 const semDesenhar = fn => { quieto = true; try { return fn(); } finally { quieto = false; } };

@@ -8,6 +8,8 @@
 // Usa só armazenamento falso: não lê nem altera os treinos deste navegador.
 import { createStore, parseNum, DOR } from './store.js';
 import { DAYS, EX, LOADS } from './data.js';
+import * as logic from './logic.js';
+const aquecer = (...a) => logic.aquecer(...a);
 
 const casos = [];
 const teste = (nome, fn) => casos.push([nome, fn]);
@@ -420,6 +422,59 @@ teste('Sugestão: parte da maior carga feita na faixa', () => {
   espera(sugere([sessao([{ slot: 'SC5', ex: 'triceps_polia', sets: [{ w: 25, r: 15 }, { w: 20, r: 15 }] }], { day: 'SC' })], { slot: 'SA6' }), 'ref', 25);
 });
 
+// Um treino por semana, do mais antigo ao mais recente: cada item é [carga, repetições de cada série].
+const semanas = (itens, { slot = 'SA1', ex = 'supino_reto', day = 'SA', ...x } = {}) => itens.map(([w, ...reps], i) => sessao(
+  [{ slot, ex, esforco: 'ponto', sets: reps.map(r => ({ w, r })) }], { id: `s${i}`, day, date: `2025-${i < 4 ? 11 : 12}-${String(3 + 7 * (i % 4)).padStart(2, '0')}`, ...x }));
+teste('Carga travada: avisa depois de 3 treinos sem avanço e reduz cerca de 10%', () => {
+  const g = (...i) => sugere(semanas(i));
+  espera(g([60, 8, 8, 7], [60, 8, 8, 7], [60, 8, 7, 7]), 'hold', 60);
+  const t = g([60, 8, 8, 7], [60, 8, 8, 7], [60, 8, 7, 7], [60, 8, 8, 7]); espera(t, 'stall', 54);
+  igual(t.texto, 'Há 3 treinos sem avanço. Reduza para 54 kg e volte a subir'); igual(t.entrada, { w: 54, r: 8 });
+  igual(g([60, 8, 8, 7], [60, 8, 8, 7], [60, 8, 7, 7], [60, 8, 8, 7], [60, 8, 8, 6]).texto.slice(0, 12), 'Há 4 treinos');
+  espera(g([60, 7, 7, 7], [60, 8, 7, 7], [60, 8, 8, 7], [60, 9, 8, 7]), 'hold', 60);
+  espera(g([60, 7, 7, 7], [60, 7, 7, 7], [60, 7, 7, 7], [60, 8, 7, 7]), 'hold', 60);
+  espera(g([60, 10, 10, 10], [60, 10, 10, 10], [60, 10, 10, 10], [60, 10, 10, 10]), 'up', 62);
+});
+teste('Carga travada: recomeça a contar quando a carga muda', () => {
+  const t = [60, 8, 8, 7]; espera(sugere(semanas([t, t, t, t, [54, 9, 9, 9]])), 'hold', 54); espera(sugere(semanas([t, t, [62, 6, 6, 6], t])), 'hold', 60);
+});
+teste('Carga travada: não conta treino incompleto, com dor ou de outro exercício', () => {
+  const t = [60, 8, 8, 7]; espera(sugere(semanas([t, t, t, [60, 8, 8]])), 'hold', 60);
+  const h = semanas([t, t, t, t]); h[2].painBefore = 5; h[2].painAfter = 5; espera(sugere(h), 'hold', 60);
+  const o = semanas([t, t, t, t]); o[1].entries[0].ex = 'supino_smith'; espera(sugere(o), 'hold', 60);
+  espera(sugere(semanas([t, t, t, t]), { dor: 'forte' }), 'pain', 60);
+});
+teste('Carga travada: no limite também conta; sem carga para tirar, sugere trocar', () => {
+  const l = semanas([[60, 10, 10, 10], [60, 10, 10, 10], [60, 10, 10, 10], [60, 10, 10, 10]]); l.forEach(s => { s.entries[0].esforco = 'limite'; }); espera(sugere(l), 'stall', 54);
+  const leve = sugere(semanas(Array(4).fill([6, 12, 11, 11]), { slot: 'SA5', ex: 'elev_lateral' }), { slot: 'SA5' }); espera(leve, 'stall', 6); igual(leve.texto, 'Há 3 treinos sem avanço. Mantenha 6 kg ou troque o exercício');
+  const b = sugere(semanas(Array(4).fill([0, 7, 7, 6]), { slot: 'SB1', ex: 'barra_fixa', day: 'SB' }), { slot: 'SB1', dia: 'SB' }); espera(b, 'stall', 0); igual(b.texto, 'Há 3 treinos sem avanço. Continue ou troque o exercício');
+  espera(sugere(semanas(Array(4).fill([10, 12, 12, 12]), { slot: 'SA5', ex: 'elev_lateral' }), { slot: 'SA5', extra: { incs: { elev_lateral: 1 } } }), 'stall', 9);
+});
+teste('Carga travada: o resumo do treino diz o que fazer', () => {
+  const { s } = banco({ sessions: semanas(Array(3).fill([60, 8, 8, 8])) }); s.entrar('SA', 'sem'); completar(s, 60, 8);
+  const r = s.finish('sem'); igual(r.reduzem, [{ nome: 'Supino reto com barra', de: 60, para: 54 }]); igual([r.travados, r.buscarReps], [[], false]);
+  const c = banco({ sessions: semanas(Array(3).fill([6, 12, 12, 12]), { slot: 'SA5', ex: 'elev_lateral' }) }); c.s.start('SA', 'sem'); c.s.goTo('SA5'); completar(c.s, 6, 12);
+  igual(c.s.finish('sem').travados, ['Elevação lateral com halteres']);
+});
+
+/* ---------- Aquecimento ---------- */
+teste('Aquecimento: 40% e 80% da carga, no passo do equipamento', () => {
+  const a = (ex, w) => aquecer(ex, w)?.map(x => `${x.w}x${x.r}`).join(' ') ?? null;
+  igual(a('supino_reto', 60), '24x6 48x6'); igual(a('leg_press', 100), '40x6 80x6'); igual(a('puxada', 45), '17.5x6 35x6'); igual(a('remada_apoiada', 16), '6x6 12x6');
+  igual(aquecer('supino_reto', 30), [{ w: 20, r: 6, barra: true }, { w: 24, r: 6 }]); igual(aquecer('supino_reto', 20), null);
+  igual(a('elev_lateral', 4), '2x6', 'repetida ou igual à do treino sai'); igual([a('elev_lateral', 2), a('barra_fixa', 0), a('barra_fixa', 5), a('prancha', 0), a('pallof', 20), a('supino_reto', null)], [null, null, null, null, null, null]);
+});
+teste('Aquecimento: só antes da primeira série do treino, e segue a carga do campo', () => {
+  const { s } = banco({ sessions: [supino(3, 60, 8)] }); s.entrar('SA', 'sem'); igual(s.workout().exercicio.aquecer, [{ w: 24, r: 6 }, { w: 48, r: 6 }]);
+  s.setInput({ w: '50' }); igual(s.workout().exercicio.aquecer, [{ w: 20, r: 6 }, { w: 40, r: 6 }]); serie(s, 50, 8); igual(s.workout().exercicio.aquecer, null); s.goTo('SA2'); igual(s.workout().exercicio.aquecer, null);
+});
+teste('Tela: o aquecimento acompanha a carga digitada e a dos botões', async () => {
+  const a = await aplicativo({ sessions: [supino(3, 60, 8)] }, ['#dia-SA', '[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]']), txt = () => a.$('#aquecer').textContent.replace(/\u00a0/g, ' ');
+  igual(txt(), 'Aqueça com 24 kg × 6 e 48 kg × 6.'); await a.tocar('[data-act=mudarW]'); igual(txt(), 'Aqueça com 24 kg × 6 e 46 kg × 6.');
+  const w = a.$('#w'); w.value = '100'; w.dispatchEvent(new Event('input', { bubbles: true })); igual(txt(), 'Aqueça com 40 kg × 6 e 80 kg × 6.');
+  w.value = ''; w.dispatchEvent(new Event('input', { bubbles: true })); igual(txt(), 'Antes, faça 2 séries leves para aquecer.'); a.fim();
+});
+
 /* ---------- Lista, ordem e alternar ---------- */
 const nomes = s => s.workout().lista.map(l => l.slotId);
 teste('Lista: abre no começo e quando tudo está feito, sem encerrar sozinha', () => {
@@ -555,7 +610,7 @@ teste('Tela: tocar na margem da folha não a fecha; tocar fora fecha', async () 
   em(r.top + 5); certo(folha.open, 'fechou na margem'); em(r.top - 5); certo(!folha.open, 'não fechou fora'); a.fim();
 });
 teste('Tela: o trilho mede as séries do exercício atual', async () => {
-  const a = await aplicativo({ sessions: [supino(3, 60, 8)] }, ['[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]']), quanto = () => a.$('.trilho .atual').style.getPropertyValue('--p');
+  const a = await aplicativo({ sessions: [supino(3, 60, 8)] }, ['#dia-SA', '[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]']), quanto = () => a.$('.trilho .atual').style.getPropertyValue('--p');
   igual(quanto(), '0%'); await a.tocar('#feita'); igual(quanto(), '33%'); igual(a.$('.relogio small').textContent, 'de 2:30');
   await a.tocar('#mais30'); igual(a.$('.relogio small').textContent, 'de 3:00', 'com mais 30 s'); a.fim();
 });

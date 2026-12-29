@@ -101,6 +101,7 @@ function anilhas(ex, tocar) {
   }).join('')}</div>`;
 }
 
+export const aquecimento = ex => ex.aquecer ? `Aqueça com ${ex.aquecer.map(s => `${s.barra ? 'só a barra' : `${fmt(s.w)}\u00a0kg`}\u00a0×\u00a0${s.r}`).join(' e ')}.` : 'Antes, faça 2 séries leves para aquecer.';
 export const rotuloFeita = w => w == null ? 'Informar a carga' : 'Série feita';
 
 // Na primeira vez, o campo explica como anotar a carga; depois, mostra a da última vez. A explicação segue em "Como fazer".
@@ -125,7 +126,7 @@ export function exercicio(w, extra) {
   if (completo && !extra) return `${alto}</div>
     <div class="base">${botao('seguir', 'Seguir treino', { classe: 'cheio' })}${botao('abrirExtra', 'Registrar série extra', { classe: 'tecla' })}</div></section>`;
   return `${alto}
-      ${w.lista.every(l => !l.feitas) ? '<p class="miudo">Antes, faça 2 séries leves para aquecer.</p>' : ''}
+      ${w.lista.every(l => !l.feitas) ? `<p class="miudo" id="aquecer">${aquecimento(ex)}</p>` : ''}
       ${!ex.exigeLombar ? '' : w.dorPiorou ? '<p class="aviso">Exige a lombar. Hoje, prefira trocar. Se fizer, pare com 3 repetições sobrando.</p>' : '<p class="miudo">Exige a lombar: pare com 3 repetições sobrando.</p>'}
       <div class="painel">${campoCarga('w', 'mudarW', ex, ex.entrada.w)}
       ${campoReps('r', 'mudarR', ex, ex.entrada.r)}</div>
@@ -189,7 +190,7 @@ function proximaVez(r) {
   const cargas = (titulo, itens) => itens.length ? `<h2>${titulo}</h2><ul class="cartao marcas">${itens.map(s => `<li><b>${esc(s.nome)}</b><strong><span class="so-leitor">de ${fmt(s.de)} para ${fmt(s.para)} kg</span><span aria-hidden="true">${fmt(s.de)} <i>→</i> ${fmt(s.para)} kg</span></strong></li>`).join('')}</ul>` : '';
   const nomes = (titulo, itens) => itens.length ? `<h2>${titulo}</h2><p>${itens.map(esc).join(', ')}</p>` : '';
   const mudam = cargas('Na próxima vez, suba', r.sobem) + cargas('Na próxima vez, reduza', r.reduzem)
-    + nomes('Troque por uma versão mais leve', r.trocar) + nomes('Mantenha a carga e termine com mais folga', r.limite);
+    + nomes('Sem avanço: vale trocar o exercício', r.travados) + nomes('Troque por uma versão mais leve', r.trocar) + nomes('Mantenha a carga e termine com mais folga', r.limite);
   const resto = r.buscarReps ? 'mantenha as cargas e busque mais repetições.' : 'mantenha as cargas.';
   if (!mudam) return `<p>Na próxima vez, ${resto}</p>`;
   return mudam + (r.buscarReps ? `<p>Nos outros exercícios, ${resto}</p>` : '');

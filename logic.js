@@ -29,6 +29,37 @@ export function painWorse(painNow, sessions) {
   return last?.painAfter != null && last.painAfter - last.painBefore >= 2 ? 'anterior' : null;
 }
 
+// Há quantos treinos seguidos, com a mesma carga, o exercício não rende mais que antes.
+// Não contam os treinos incompletos nem os de dor, em que a orientação era ir leve. Mudar a carga recomeça a conta.
+const TRAVOU = 3;
+function semAvanco(slot, exId, sessions) {
+  const rendeu = [];
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const s = sessions[i], e = s.entries.find(e => e.slot === slot.id && e.ex === exId);
+    if (!e || e.sets.length < slot.series || painWorse(s.painBefore, sessions.slice(0, i))) continue;
+    const sets = e.sets.slice(0, slot.series), w = maior(sets);
+    if (rendeu.length && w !== rendeu[0].w) break;
+    rendeu.unshift({ w, total: sets.reduce((a, x) => a + (x.w + 1) * x.r, 0) }); // +1: sem carga, valem as repetições
+  }
+  const melhor = Math.max(...rendeu.map(x => x.total));
+  return rendeu.length - 1 - rendeu.findIndex(x => x.total === melhor);
+}
+// Tira cerca de 10%, em passos do equipamento. Se um passo já tira mais de 20%, não há o que reduzir.
+function aliviar(w, inc) {
+  const to = round(w - inc * Math.max(1, Math.round(w * .1 / inc)));
+  return to > 0 && to >= w * .8 ? to : null;
+}
+
+// Séries leves antes da primeira do treino: 40% e 80% da carga, no passo do equipamento. null se não há o que calcular.
+const BARRA = 20;
+export function aquecer(exId, w) {
+  const ex = EX[exId], { inc } = LOADS[ex.carga];
+  if (!w || ex.tempo || ex.carga === 'corpo') return null;
+  const s = [.4, .8].map(p => round(Math.round(w * p / inc) * inc)).map(v => ex.carga === 'barra' && v < BARRA ? { w: BARRA, r: 6, barra: true } : { w: v, r: 6 })
+    .filter((x, i, t) => x.w > 0 && x.w < w && t.findIndex(y => y.w === x.w) === i);
+  return s.length ? s : null;
+}
+
 const maior = sets => Math.max(...sets.map(s => s.w)), menor = sets => Math.min(...sets.map(s => s.w));
 // Progressão dupla: parte da maior carga da última vez, e só sobe quando todas as séries chegam ao topo com ela
 // e com a reserva mínima. Em dia de dor, vale a menor carga.
@@ -57,10 +88,11 @@ export function suggest(slot, exId, sessions, { incs = {}, painNow = 0 } = {}) {
     return w > 0 && (to > 0 || aceitaZero(ex)) ? { kind: 'down', w, to } : { kind: 'low', w };
   }
   const top = sets.length >= slot.series && sets.every(s => s.w === w && s.r >= slot.max);
-  if (!top) return { kind: 'hold', w, r };
+  const n = semAvanco(slot, exId, sessions), travada = n >= TRAVOU && { kind: 'stall', w, to: aliviar(w, inc) ?? undefined, r, n };
+  if (!top) return travada || { kind: 'hold', w, r };
   // Treinos novos guardam um esforço por exercício; os antigos, a reserva (rir) de cada série.
   const limite = entry.esforco ? entry.esforco === 'limite' : sets.some(s => s.rir === null || s.rir < rirMin(exId));
-  if (!ex.tempo && limite) return { kind: 'effort', w, r };
+  if (!ex.tempo && limite) return travada || { kind: 'effort', w, r };
   // Saiu do "Como foi?" sem responder: na dúvida, a carga não sobe.
   if (!ex.tempo && !entry.esforco && sets.some(s => s.rir === undefined)) return { kind: 'unrated', w, r };
   if (ex.tempo && ex.carga === 'corpo') return { kind: 'timecap', w, r };
