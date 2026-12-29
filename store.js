@@ -17,7 +17,7 @@
 // - readBackupFile devolve uma Promise. progress().sessoes vem da mais recente para a mais antiga.
 // - finish() com falha devolve {ok:false, msg} e mantém o treino aberto.
 import { EX, LOADS, DAYS, OLD_DAYS, MUSCLES } from './data.js';
-import { suggest, aquecer, slotEx, ordemDe, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, okUrl, round, fmt, num, dataOk, temEx, aceitaZero, ESFORCOS } from './logic.js';
+import { suggest, aquecer, slotEx, ordemDe, painWorse, plannedVolume, doneVolume, weekStart, localDate, readBackup, notasOk, NOTA_MAX, okUrl, round, fmt, num, dataOk, temEx, aceitaZero, ESFORCOS } from './logic.js';
 
 export const DOR = [
   { id: 'sem', nome: 'Sem dor', valor: 0 }, { id: 'leve', nome: 'Leve', valor: 2 },
@@ -45,7 +45,7 @@ export function parseNum(x) {
 }
 
 /* ---------- Leitura do que está gravado ---------- */
-const vazio = () => ({ sessions: [], swaps: {}, ordem: {}, links: {}, incs: {}, draft: null, backup: null });
+const vazio = () => ({ sessions: [], swaps: {}, ordem: {}, links: {}, incs: {}, notas: {}, draft: null, backup: null, aviso: false });
 const entradaOk = e => objeto(e) && temEx(e.ex) && Array.isArray(e.sets) && e.sets.every(s => objeto(s) && num(s.w, 0, 2000) && num(s.r, 0, 1000));
 const sessaoOk = s => objeto(s) && dataOk(s.date) && Array.isArray(s.entries) && s.entries.every(entradaOk);
 const comSeries = entries => Object.entries(entries).filter(([, e]) => e.sets.length).map(([slot, e]) => ({ slot, ...e }));
@@ -59,6 +59,8 @@ function ler(raw) {
   if (!objeto(j)) return { st, perda: true };
   let perda = false;
   for (const k of ['swaps', 'ordem', 'links', 'incs']) if (objeto(j[k])) st[k] = j[k]; else if (j[k] != null) perda = true;
+  if (objeto(j.notas)) st.notas = notasOk(j.notas);
+  st.aviso = j.aviso === true;
   if (num(j.backup, 0, Infinity)) st.backup = j.backup;
   const lidas = Array.isArray(j.sessions) ? j.sessions : [];
   if (j.sessions != null && !Array.isArray(j.sessions)) perda = true;
@@ -337,7 +339,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
         completos: slots.filter(s => completo(d, s)).length,
         dorPiorou: painWorse(d.painBefore, st.sessions),
         exercicio: {
-          slotId: slot.id, exId, nome: ex.nome, dica: ex.dica, alterna: alterna(slot), link: linkDe(exId), musculo: musculo(ex).nome,
+          slotId: slot.id, exId, nome: ex.nome, nota: st.notas[exId] ?? '', dica: ex.dica, alterna: alterna(slot), link: linkDe(exId), musculo: musculo(ex).nome,
           exigeLombar: !!ex.lombar, tempo: !!ex.tempo, porLado: !!ex.porLado, cargaLabel: LOADS[ex.carga].label, ultimaCarga: ultimaCarga(exId), passoCarga: passoCarga(st, exId),
           series: slot.series, min: slot.min, max: slot.max, feitas: series.map(s => ({ w: s.w, r: s.r })), proximaSerie: series.length + 1,
           sugestao: { kind, texto, w }, entrada: campos, aquecer: comSeries(d.entries).length ? null : aquecer(exId, campos.w), trocas: trocas(slot, exId), semTroca: semTroca(st, slot),
@@ -605,9 +607,18 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
       if (url) novo.links[exId] = url; else delete novo.links[exId];
       return { ok: true, msg: 'Ajustes salvos.' };
     }),
+    saveNote: (exId, texto) => mudar(novo => {
+      const nota = texto.trim();
+      if (!temEx(exId)) return nao('Exercício não encontrado.');
+      if (nota.length > NOTA_MAX) return nao(`Use até ${NOTA_MAX} letras.`);
+      if (nota) novo.notas[exId] = nota; else delete novo.notas[exId];
+    }),
+    // O aviso com a tela bloqueada é deste aparelho, por isso não vai no backup.
+    avisoLigado: () => st.aviso,
+    ligarAviso: sim => mudar(novo => { novo.aviso = !!sim; }),
     exportBackup() {
-      const { sessions, swaps, ordem, links, incs } = st;
-      return new File([JSON.stringify({ app: 'anilha', v: 2, sessions, swaps, ordem, links, incs })], `anilha-${localDate(hoje())}.json`, { type: 'application/json' });
+      const { sessions, swaps, ordem, links, incs, notas } = st;
+      return new File([JSON.stringify({ app: 'anilha', v: 2, sessions, swaps, ordem, links, incs, notas })], `anilha-${localDate(hoje())}.json`, { type: 'application/json' });
     },
     markBackup: () => mudar(novo => { novo.backup = agora(); }),
     async readBackupFile(file) {
@@ -619,8 +630,8 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
     // Substitui o histórico e os ajustes; um treino aberto continua aberto.
     restore(dados) {
       const r = mudar(novo => {
-        const { sessions, swaps, ordem, links, incs } = structuredClone(dados);
-        Object.assign(novo, { sessions, swaps, ordem, links, incs });
+        const { sessions, swaps, ordem, links, incs, notas = novo.notas } = structuredClone(dados);
+        Object.assign(novo, { sessions, swaps, ordem, links, incs, notas });
       }, { quieto: true });
       if (r.ok) { loadError = false; avisar(); }
       return r;

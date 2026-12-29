@@ -116,6 +116,9 @@ export function doneVolume(sessions, since) {
 export const num = (x, lo, hi) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
 export const okUrl = u => { try { return new URL(u).protocol === 'https:'; } catch { return false; } };
 // Reconstrói um backup só com campos conhecidos; lança erro se não for um backup válido.
+export const NOTA_MAX = 200;
+export const notasOk = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => temEx(k) && typeof v === 'string' && v.trim() && v.length <= NOTA_MAX));
+
 export function readBackup(raw) {
   if (!raw || raw.app !== 'anilha' || !Array.isArray(raw.sessions)) throw new Error('formato');
   const slots = new Set(DAYS.flatMap(d => d.slots.map(s => s.id)));
@@ -138,5 +141,6 @@ export function readBackup(raw) {
     ordem: Object.fromEntries(DAYS.filter(d => Array.isArray(raw.ordem?.[d.id])).map(d => [d.id, ordemDe(d.slots, raw.ordem[d.id]).map(s => s.id)])),
     links: pick(raw.links, (k, v) => temEx(k) && okUrl(v)),
     incs: pick(raw.incs, (k, v) => temEx(k) && num(v, .25, 50)),
+    ...(raw.notas ? { notas: notasOk(raw.notas) } : {}), // backup de antes das anotações: ficam as que já existem
   };
 }

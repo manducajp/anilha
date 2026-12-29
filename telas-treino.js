@@ -117,7 +117,8 @@ export function exercicio(w, extra) {
   const frase = !completo && (!ex.feitas.length || ex.sugestao.kind === 'pain') ? ` ${esc(ex.sugestao.texto)}.` : '';
   const alto = `<section class="treino">${topo(w)}
     <div class="meio">
-      <h1 tabindex="-1">${esc(ex.nome)}</h1>
+      <div class="titulo"><h1 tabindex="-1">${esc(ex.nome)}</h1>${botao('anotar', icone('anotar'), { classe: 'tecla', id: 'anotar', extra: `aria-label="${ex.nota ? 'Mudar anotação' : 'Escrever anotação'}"` })}</div>
+      ${ex.nota ? `<p class="anotacao"><b>Anotação:</b> ${esc(ex.nota)}</p>` : ''}
       ${figura(ex.exId)}
       ${anilhas(ex, true)}
       <p class="frase"><b>${qual}.</b>${frase}</p>
@@ -240,6 +241,10 @@ const dorTxt = n => (DOR.find(d => d.valor === n)?.nome ?? `${fmt(n)} de 10`).to
 
 export const folhaConfirmar = c => `${titulo(c.titulo)}<p>${esc(c.texto)}</p>
   ${botao('confirmado', esc(c.sim), { classe: c.perigo ? 'cheio perigo' : 'cheio neutro' })}${c.voltar ? botao('abrirTreino', 'Cancelar', { v: c.voltar, classe: 'texto' }) : fechar(c.nao || 'Cancelar')}`;
+
+export const folhaNota = ex => `${titulo('Anotação')}<form data-form="nota" data-v="${esc(ex.exId)}" novalidate>
+  <label for="nota">${esc(ex.nome)}: altura do banco, posição do pino, pegada</label><textarea id="nota" rows="3" maxlength="200">${esc(ex.nota)}</textarea>
+  <p class="erro" id="folha-erro" role="alert"></p><button class="cheio neutro">Salvar anotação</button></form>${fechar('Cancelar')}`;
 
 export const folhaAjustes = (exId, a) => `${titulo('Ajustes do exercício')}
   <form data-form="ajustes" data-v="${esc(exId)}" novalidate><p>${esc(a.nome)}</p>

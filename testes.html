@@ -9,6 +9,7 @@
 import { createStore, parseNum, DOR } from './store.js';
 import { DAYS, EX, LOADS } from './data.js';
 import * as logic from './logic.js';
+import * as aparelho from './aparelho.js';
 const aquecer = (...a) => logic.aquecer(...a);
 
 const casos = [];
@@ -473,6 +474,51 @@ teste('Tela: o aquecimento acompanha a carga digitada e a dos botões', async ()
   igual(txt(), 'Aqueça com 24 kg × 6 e 48 kg × 6.'); await a.tocar('[data-act=mudarW]'); igual(txt(), 'Aqueça com 24 kg × 6 e 46 kg × 6.');
   const w = a.$('#w'); w.value = '100'; w.dispatchEvent(new Event('input', { bubbles: true })); igual(txt(), 'Aqueça com 40 kg × 6 e 80 kg × 6.');
   w.value = ''; w.dispatchEvent(new Event('input', { bubbles: true })); igual(txt(), 'Antes, faça 2 séries leves para aquecer.'); a.fim();
+});
+
+/* ---------- Anotação por exercício ---------- */
+teste('Anotação: salva por exercício, corta espaços, limita e apaga quando fica vazia', () => {
+  const b = banco(); b.s.entrar('SA', 'sem'); igual(b.s.workout().exercicio.nota, '');
+  igual(b.s.saveNote('supino_reto', '  banco na posição 4  ').ok, true); igual(b.s.workout().exercicio.nota, 'banco na posição 4');
+  igual(b.s.saveNote('supino_reto', 'x'.repeat(201)).ok, false); igual(b.s.saveNote('nao_existe', 'x').ok, false); b.abrir(); igual(b.s.workout().exercicio.nota, 'banco na posição 4');
+  b.s.goTo('SA2'); igual(b.s.workout().exercicio.nota, ''); b.s.saveNote('supino_reto', '  '); igual(b.lido().notas, {});
+});
+teste('Anotação: vai no backup, e um backup antigo não apaga as que existem', async () => {
+  const a = banco(), b = banco(); a.s.saveNote('puxada', 'pino 7'); b.s.saveNote('supino_reto', 'minha');
+  const velho = await b.s.readBackupFile(new File([JSON.stringify({ app: 'anilha', sessions: [] })], 'b.json')); b.s.restore(velho.dados); igual(b.lido().notas, { supino_reto: 'minha' });
+  const r = await b.s.readBackupFile(a.s.exportBackup()); b.s.restore(r.dados); igual(b.lido().notas, { puxada: 'pino 7' });
+  const ruim = await b.s.readBackupFile(new File([JSON.stringify({ app: 'anilha', sessions: [], notas: { puxada: 5, xx: 'a', supino_reto: 'ok' } })], 'b.json')); igual(ruim.dados.notas, { supino_reto: 'ok' });
+  igual(banco({ sessions: [], notas: { puxada: 5, supino_reto: 'ok' } }).s.home().loadError, false);
+});
+teste('Tela: escreve a anotação no treino e ela aparece como texto', async () => {
+  const a = await aplicativo({ sessions: [] }, ['#dia-SA', '[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]', '#anotar']);
+  a.$('#nota').value = '<b>banco 4</b>'; a.$('[data-form=nota]').requestSubmit(); await a.espera();
+  igual(a.$('#folha').open, false); igual(a.$('.anotacao').textContent, 'Anotação: <b>banco 4</b>'); await a.tocar('#anotar'); igual(a.$('#nota').value, '<b>banco 4</b>'); a.fim();
+});
+
+/* ---------- Aviso com a tela bloqueada ---------- */
+teste('Aviso: o áudio tem silêncio pelo descanso inteiro e o sinal no fim', async () => {
+  const v = new DataView(await aparelho.faixa(90).arrayBuffer()), n = (v.byteLength - 44) / 2, taxa = v.getUint32(24, true);
+  igual([v.getUint32(0), v.getUint32(4, true), v.getUint32(40, true)], [0x52494646, v.byteLength - 8, n * 2]); certo(Math.abs(n / taxa - 90 - aparelho.SINAL) < .01, 'duração');
+  let antes = 0, depois = 0; for (let i = 0; i < n; i++) { const x = Math.abs(v.getInt16(44 + i * 2, true)); if (i < 90 * taxa) antes = Math.max(antes, x); else depois = Math.max(depois, x); }
+  igual(antes, 0); certo(depois > 10000, `sinal ${depois}`);
+});
+teste('Aviso: vem desligado, fica guardado e não vai no backup', async () => {
+  const b = banco(); igual(b.s.avisoLigado(), false); b.s.ligarAviso(true); b.abrir(); igual(b.s.avisoLigado(), true);
+  igual('aviso' in JSON.parse(await b.s.exportBackup().text()), false); const r = await b.s.readBackupFile(b.s.exportBackup()); b.s.restore(r.dados); igual(b.s.avisoLigado(), true);
+});
+teste('Tela: o áudio só toca com o aviso ligado, acompanha +30 s e para ao pular', async () => {
+  for (const aviso of [false, true]) {
+    const a = await aplicativo({ sessions: [supino(3, 60, 8)], aviso }, ['#dia-SA', '[data-act=comecar]', '[data-act=dorAntes]', '[data-v=SA1]']), P = a.doc.defaultView.HTMLMediaElement.prototype, chamadas = [];
+    let pausado = true; Object.defineProperty(P, 'paused', { get: () => pausado }); P.play = async () => { pausado = false; chamadas.push('toca'); }; P.pause = () => { pausado = true; chamadas.push('para'); };
+    await a.tocar('#feita'); const um = chamadas.length; await a.tocar('#mais30'); const dois = chamadas.length; await a.tocar('[data-act=pularDescanso]');
+    if (aviso) { igual(chamadas.filter(x => x === 'toca').length, 2); igual(chamadas.at(-1), 'para'); certo(um >= 1 && dois > um, 'acompanha'); } else igual(chamadas, []);
+    a.fim();
+  }
+});
+teste('Tela: em Mais, liga, testa e desliga o aviso', async () => {
+  const a = await aplicativo({ sessions: [] }, ['[data-v=mais]']); igual(!!a.$('[data-act=testarAviso]'), false);
+  await a.tocar('#aviso-tela'); certo(a.$('[data-act=testarAviso]'), 'testar'); igual(a.$('#aviso-tela').textContent, 'Desligar aviso'); await a.tocar('#aviso-tela'); igual(!!a.$('[data-act=testarAviso]'), false); a.fim();
 });
 
 /* ---------- Lista, ordem e alternar ---------- */

@@ -89,13 +89,17 @@ export function evolucao(p, cartoes, m, { todas, todosEx }) {
 }
 
 /* ---------- Mais ---------- */
-export function mais(b, temTreinos, instalado) {
+export function mais(b, temTreinos, instalado, aviso) {
   const quando = b.dias == null ? 'Nenhum backup feito ainda.' : b.dias === 0 ? 'Último backup: hoje.' : `Último backup: há ${plural(b.dias, 'dia', 'dias')}.`;
   return `<h1 tabindex="-1">Mais</h1>
     <h2>Backup</h2><p>Os treinos ficam só neste celular. Guarde uma cópia para não perder nada.</p>
     <p class="${b.atrasado && temTreinos ? 'aviso' : 'miudo'}">${quando}</p>
     ${botao('exportar', 'Salvar backup', { classe: 'cheio neutro', id: 'exportar' })}
     <input id="arquivo" type="file" accept="application/json,.json" class="so-leitor"><label class="contorno" for="arquivo">Restaurar um backup</label>
+    <h2>Aviso de descanso</h2><p>Toca um sinal quando o descanso acaba, mesmo com a tela bloqueada.</p>
+    <p class="miudo">Usa o volume de mídia. Pode parar a música de outros aplicativos a cada descanso.</p>
+    ${botao('avisoTela', aviso ? 'Desligar aviso' : 'Ligar aviso', { classe: 'contorno', id: 'aviso-tela' })}
+    ${aviso ? botao('testarAviso', 'Testar em 15 segundos', { classe: 'texto', id: 'testar-aviso' }) : ''}
     ${instalado ? '' : '<h2>Usar como aplicativo</h2><p>No menu do navegador, toque em “Adicionar à tela inicial”. Depois disso, abre até sem internet.</p>'}
     <h2>Por que este treino</h2>${botao('secao', 'Ver os estudos', { v: 'ciencia', classe: 'contorno' })}
     <h2>Quando procurar atendimento</h2><p>Pare de treinar e procure avaliação se a dor descer pela perna, formigar ou não passar.</p>

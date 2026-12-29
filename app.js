@@ -5,7 +5,7 @@ import { fmt } from './logic.js';
 import { relogio, botao, icone, mostrarErro } from './ui.js';
 import * as T from './telas-treino.js';
 import * as D from './telas-dados.js';
-import { liberarSom, avisar, toque, telaLigada } from './aparelho.js';
+import { liberarSom, avisar, toque, telaLigada, agendarAviso, desligarAviso, tocaSozinho } from './aparelho.js';
 import { ligarArraste } from './arraste.js';
 
 const $ = s => document.querySelector(s);
@@ -53,7 +53,7 @@ function html(qual) {
     case 'lombar': return T.lombar(store.home().dias.find(d => d.id === ui.lombarDe).nome);
     case 'semana': return D.semana(store.week(), store.home().dias);
     case 'evolucao': return D.evolucao(store.progress(), store.cartoes(), store.mural(), ui);
-    case 'mais': return D.mais(store.backupInfo(), store.progress().sessoes.length > 0, matchMedia('(display-mode: standalone)').matches || navigator.standalone);
+    case 'mais': return D.mais(store.backupInfo(), store.progress().sessoes.length > 0, matchMedia('(display-mode: standalone)').matches || navigator.standalone, store.avisoLigado());
     case 'ciencia': return D.ciencia();
     default: { const h = store.home(), dia = diaNaTela(h); return T.inicio(h, dia, !!ui.diaEscolhido && ui.diaEscolhido !== h.day.id, store.week().dias.find(d => d.id === dia.id)); }
   }
@@ -82,6 +82,12 @@ function desenhar() {
     if (!primeira) { scrollTo(0, 0); tela.querySelector('h1')?.focus({ preventScroll: true }); }
   } else if (dentro) (document.getElementById(focoId) || tela.querySelector('h1'))?.focus({ preventScroll: true });
   telaLigada(!!treino);
+  acertarAviso();
+}
+let testeAte = 0; // fim do teste do aviso, pedido em Mais
+function acertarAviso() {
+  if (!store.avisoLigado()) return;
+  agendarAviso(treino?.passo === 'descanso' ? treino.descanso.fim : testeAte > Date.now() ? testeAte : null);
 }
 
 const falar = t => { voz.textContent = ''; setTimeout(() => { voz.textContent = t; }, 60); };
@@ -213,6 +219,7 @@ const ACOES = {
   alternarPar: v => { fecharFolha(); deuCerto(store.alternar(...v.split(' ')), 'Pronto: uma série de cada'); },
   pararDeAlternar: () => deuCerto(store.pararDeAlternar()),
   como: () => abrirFolha(T.folhaComo(treino.exercicio)),
+  anotar: () => abrirFolha(T.folhaNota(treino.exercicio)),
   trocar: () => abrirFolha(T.folhaTroca(treino.exercicio, 'fazerTroca')),
   fazerTroca: v => {
     const r = store.swap(v);
@@ -291,6 +298,8 @@ const ACOES = {
       deuCerto(store.markBackup(), 'Backup salvo');
     } catch (e) { if (e.name !== 'AbortError') deuCerto({ ok: false, msg: 'Não foi possível salvar o backup. Tente de novo.' }); }
   },
+  avisoTela: () => { testeAte = 0; if (deuCerto(store.ligarAviso(!store.avisoLigado())) && !store.avisoLigado()) desligarAviso(); },
+  testarAviso: () => { testeAte = Date.now() + 15000; acertarAviso(); avisarNaTela('Bloqueie a tela agora e espere o sinal'); },
   confirmado: () => { const f = ui.confirmar; fecharFolha(); f?.(); },
   fechar: fecharFolha,
 };
@@ -310,6 +319,7 @@ document.addEventListener('click', e => {
   const espera = { pularDescanso: 1200, feita: 600 }[b.dataset.act] ?? 350;
   if (tela.contains(b) && Date.now() - trocouEm < espera) return;
   ACOES[b.dataset.act](b.dataset.v ?? '', b);
+  acertarAviso(); // o navegador só deixa o áudio começar em um toque
 });
 
 document.addEventListener('input', e => {
@@ -330,6 +340,11 @@ document.addEventListener('submit', e => {
     const r = salvo ? store.corrigirSalvo(salvo, +ex, +v, novo) : store.editSet(+v, novo);
     if (!r.ok) { if (r.campo) mostrarErro(`c${r.campo}`, r.msg); else { fecharFolha(); deuCerto(r); } return; }
     if (salvo) { ACOES.abrirTreino(salvo); falar('Série corrigida'); } else { fecharFolha(); avisarNaTela('Série corrigida'); }
+  }
+  if (form === 'nota') {
+    const r = store.saveNote(v, $('#nota').value);
+    if (!r.ok) { $('#folha-erro').textContent = r.msg; return; }
+    fecharFolha(); avisarNaTela('Anotação salva');
   }
   if (form === 'ajustes') {
     const r = store.saveSettings(v, { incremento: $('#inc').value, link: $('#lnk').value });
@@ -371,9 +386,9 @@ function bater() {
   if (treino?.passo !== 'descanso' || treino.descanso.fim === falhouEm) return;
   const falta = faltaDescanso();
   if (falta <= 0) {
-    const { fim } = treino.descanso, atraso = Date.now() - fim;
+    const { fim } = treino.descanso, atraso = Date.now() - fim, jaToca = tocaSozinho(fim);
     if (!deuCerto(store.restDone())) falhouEm = fim;
-    if (atraso < 60000) { avisar(); falar('Descanso terminou'); }
+    if (atraso < 60000) { avisar(jaToca); falar('Descanso terminou'); }
     return;
   }
   const el = $('#falta'); if (!el) return;
