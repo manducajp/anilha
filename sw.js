@@ -1,5 +1,5 @@
 // Ao publicar uma mudança em qualquer arquivo, aumente o número da versão.
-const CACHE = 'anilha-v9';
+const CACHE = 'anilha-v10';
 const DESENHOS = ['agach_smith', 'barra_fixa', 'crucifixo', 'elev_lateral', 'extensora', 'leg_press', 'pant_leg', 'prancha_lateral',
   'puxada_supinada', 'remada_baixa', 'rosca_halteres', 'rosca_inclinada', 'rosca_polia', 'supino_halteres', 'supino_incl_halteres',
   'supino_incl_smith', 'supino_reto', 'supino_smith', 'triceps_polia', 'triceps_unilateral'];

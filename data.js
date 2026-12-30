@@ -82,23 +82,23 @@ export const EX = {
 
 // alterna: linha que combina bem para fazer uma série de cada
 const s = (id, ex, series, min, max, descanso, alterna) => ({ id, ex, series, min, max, descanso, alterna });
-// dow: 1 = segunda ... 5 = sexta
+// Os treinos não têm dia fixo: a ordem desta lista é a sequência em que o Início os sugere. A meta é um de cada por semana.
 export const DAYS = [
-  { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', curto: 'Seg', dia: 'Segunda', dow: 1, slots: [
+  { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', curto: 'A', slots: [
     s('SA1', 'supino_reto', 3, 6, 10, 150), s('SA2', 'puxada', 3, 6, 10, 150), s('SA3', 'remada_apoiada', 3, 8, 12, 120),
     s('SA4', 'supino_incl_halteres', 2, 8, 12, 120), s('SA5', 'elev_lateral', 3, 10, 15, 75),
     s('SA6', 'triceps_polia', 2, 10, 15, 60, 'SA7'), s('SA7', 'rosca_halteres', 2, 10, 15, 60) ] },
-  { id: 'IA', nome: 'Inferior', curto: 'Ter', dia: 'Terça', dow: 2, slots: [
+  { id: 'IA', nome: 'Inferior', curto: 'Inf.', slots: [
     s('IA1', 'leg_press', 4, 6, 10, 150), s('IA3', 'flexora', 4, 8, 12, 120), s('IA7', 'elev_pelvica', 3, 8, 12, 120),
     s('IA4', 'extensora', 3, 10, 15, 90), s('IA5', 'pant_leg', 3, 10, 15, 75) ] },
-  // Antes de costas e bíceps (quinta) e de peito (sexta): por isso é curto e centrado nos ombros.
-  { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', curto: 'Qua', dia: 'Quarta', dow: 3, slots: [
+  // Antes de costas e bíceps (B) e de peito (C): por isso é curto e centrado nos ombros.
+  { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', curto: 'D', slots: [
     s('SD1', 'desenvolvimento', 3, 8, 12, 120), s('SD2', 'elev_lateral', 3, 10, 15, 75), s('SD3', 'face_pull', 3, 10, 15, 75),
     s('SD4', 'triceps_unilateral', 2, 10, 15, 60, 'SD5'), s('SD5', 'rosca_inclinada', 2, 10, 15, 60) ] },
-  { id: 'SB', nome: 'Superior B', foco: 'Costas e bíceps', curto: 'Qui', dia: 'Quinta', dow: 4, slots: [
+  { id: 'SB', nome: 'Superior B', foco: 'Costas e bíceps', curto: 'B', slots: [
     s('SB1', 'barra_fixa', 3, 6, 10, 150), s('SB3', 'remada_baixa', 3, 8, 12, 120), s('SB9', 'remada_unilateral', 2, 8, 12, 90),
     s('SB5', 'crucifixo_inverso', 3, 10, 15, 75), s('SB7', 'rosca_polia', 3, 10, 15, 75), s('SB10', 'prancha_lateral', 2, 20, 40, 60) ] },
-  { id: 'SC', nome: 'Superior C', foco: 'Peito, ombros e tríceps', curto: 'Sex', dia: 'Sexta', dow: 5, slots: [
+  { id: 'SC', nome: 'Superior C', foco: 'Peito, ombros e tríceps', curto: 'C', slots: [
     s('SC1', 'supino_incl_smith', 3, 6, 10, 150), s('SC2', 'supino_halteres', 2, 8, 12, 120), s('SC3', 'crossover', 3, 10, 15, 75),
     s('SC4', 'elev_lateral_polia', 3, 10, 15, 75), s('SC5', 'triceps_polia', 3, 10, 15, 75), s('SC6', 'prancha', 2, 20, 40, 60) ] },
 ];

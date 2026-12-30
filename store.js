@@ -239,6 +239,12 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
   const passoCarga = (e, exId) => e.incs[exId] || LOADS[EX[exId].carga].inc;
   const linkDe = exId => okUrl(st.links[exId]) ? st.links[exId] : musculo(EX[exId]).url;
   const feitosNaSemana = () => new Set(st.sessions.filter(s => s.date >= weekStart(hoje())).map(s => s.day));
+  // O treino que vem depois do último feito, pulando os que já foram feitos nesta semana.
+  function proximoTreino(feitos) {
+    const ultimo = st.sessions.findLast(s => dayOf(s.day)), i = ultimo ? DAYS.indexOf(dayOf(ultimo.day)) + 1 : 0;
+    const fila = [...DAYS.slice(i), ...DAYS.slice(0, i)];
+    return fila.find(d => !feitos.has(d.id)) ?? fila[0];
+  }
   const trocas = (slot, exId) => [...new Set([slot.ex, ...EX[slot.ex].alt, ...EX[exId].alt])].filter(i => i !== exId)
     .map(i => ({ id: i, nome: EX[i].nome, exigeLombar: !!EX[i].lombar, original: i === slot.ex }));
 
@@ -301,16 +307,14 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
 
     /* ---------- Início ---------- */
     home() {
-      const dow = hoje().getDay(), deHoje = DAYS.find(d => d.dow === dow), seguinte = DAYS.find(d => d.dow > dow && dow > 0);
-      const d = (st.draft && dayOf(st.draft.day)) || deHoje || seguinte || DAYS[0], feitos = feitosNaSemana();
+      const feitos = feitosNaSemana(), quantos = DAYS.filter(x => feitos.has(x.id)).length;
+      const d = (st.draft && dayOf(st.draft.day)) || proximoTreino(feitos);
       return {
-        rest: !deHoje,
-        day: { id: d.id, nome: d.nome, foco: d.foco ?? '', dia: d.dia, exercicios: d.slots.length, series: d.slots.reduce((a, s) => a + s.series, 0) },
-        // No fim de semana, o próximo treino já é da semana seguinte.
-        feitoNaSemana: feitos.has(d.id) && !!(st.draft || deHoje || seguinte),
-        feitoHoje: st.sessions.some(s => s.day === d.id && s.date === localDate(hoje())),
+        day: { id: d.id, nome: d.nome, foco: d.foco ?? '', exercicios: d.slots.length, series: d.slots.reduce((a, s) => a + s.series, 0) },
+        semana: { feitos: quantos, total: DAYS.length, completa: quantos === DAYS.length },
+        feitoHoje: st.sessions.some(s => s.date === localDate(hoje())),
         emAndamento: !!st.draft, iniciado: iniciado(),
-        dias: DAYS.map(x => ({ id: x.id, nome: x.nome, foco: x.foco ?? '', curto: x.curto, feito: feitos.has(x.id) })),
+        dias: DAYS.map(x => ({ id: x.id, nome: x.nome, foco: x.foco ?? '', feito: feitos.has(x.id) })),
         loadError,
       };
     },
@@ -510,7 +514,7 @@ export function createStore({ storage, agora = () => Date.now(), aoIniciar = () 
       return {
         musculos: Object.entries(MUSCLES).map(([k, m]) => ({ id: k, nome: m.nome, url: m.url, feitas: feito[k] || 0, previstas: previsto[k] || 0 })),
         dias: DAYS.map(d => ({
-          id: d.id, dia: d.dia, nome: d.nome, foco: d.foco ?? '', mudou: plano(st, d).some((s, i) => s !== d.slots[i]),
+          id: d.id, nome: d.nome, foco: d.foco ?? '', mudou: plano(st, d).some((s, i) => s !== d.slots[i]),
           exercicios: plano(st, d).map(s => { const id = slotEx(s, st.swaps), ex = EX[id]; return { slotId: s.id, exId: id, nome: ex.nome, musculo: musculo(ex).nome, faixa: faixa(s, ex), trocas: trocas(s, id), semTroca: semTroca(st, s) }; }),
         })),
       };

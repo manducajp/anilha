@@ -23,7 +23,7 @@ Aplicativo de musculação para o celular. Abre o treino em uma lista, deixa faz
 
 ## Mudar o treino
 
-Edite `DAYS` em `data.js`. Cada linha é `s(id, exercício, séries, mínimo, máximo, descanso em segundos)`. Um sétimo valor, opcional, é o `id` da linha com que ele combina para alternar séries. O exercício precisa existir em `EX`. Não reaproveite o `id` de uma linha para outro exercício: o histórico é ligado a ele. Se tirar um dia, ponha o nome dele em `OLD_DAYS`.
+Edite `DAYS` em `data.js`. Os treinos não têm dia fixo: a ordem da lista é a sequência em que o Início os sugere, e a meta é um de cada por semana. Cada linha é `s(id, exercício, séries, mínimo, máximo, descanso em segundos)`. Um sétimo valor, opcional, é o `id` da linha com que ele combina para alternar séries. O exercício precisa existir em `EX`. Não reaproveite o `id` de uma linha para outro exercício: o histórico é ligado a ele. Se tirar um dia, ponha o nome dele em `OLD_DAYS`.
 
 ## Desenho de um exercício
 

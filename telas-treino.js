@@ -5,31 +5,31 @@ import { esc, plural, dataCurta, relogio, serieTxt, marcaTxt, botao, escolhas, c
 import { figura } from './figuras.js';
 
 /* ---------- Início ---------- */
-// dia: {id, nome, foco, dia, exercicios, series}; escolhido: a pessoa tocou em outro dia; plano: o dia em week()
+// dia: {id, nome, foco, exercicios, series}; escolhido: a pessoa tocou em outro treino; plano: o dia em week()
 export function inicio(h, dia, escolhido, plano) {
   const feito = h.dias.find(d => d.id === dia.id)?.feito;
   let linha = plural(dia.exercicios, 'exercício', 'exercícios') + (dia.series ? `, ${plural(dia.series, 'série', 'séries')}` : '');
-  let antes = 'Treino de hoje', titulo = dia.nome, acao = botao('comecar', 'Começar treino', { v: dia.id, classe: 'cheio' });
+  let antes = `Treino ${Math.min(h.semana.feitos + 1, h.semana.total)} de ${h.semana.total} da semana`, titulo = dia.nome, acao = botao('comecar', 'Começar treino', { v: dia.id, classe: 'cheio' });
   if (h.emAndamento) {
     antes = `Treino pausado${h.iniciado ? `, iniciado ${h.iniciado}` : ''}`; linha = 'O que você já fez está guardado.'; acao = botao('continuar', 'Continuar treino', { classe: 'cheio' });
   } else if (escolhido) {
-    antes = `Treino de ${dia.dia.toLowerCase()}`;
+    antes = 'Treino escolhido';
     if (feito) antes += ', já feito nesta semana';
-  } else if (h.rest) {
-    antes = ''; titulo = 'Hoje é descanso'; acao = botao('comecar', `Adiantar ${esc(dia.nome)}`, { v: dia.id, classe: 'contorno' });
-  } else if (feito) {
-    antes = h.feitoHoje ? 'Feito hoje. Bom descanso.' : 'Já feito nesta semana'; acao = botao('comecar', 'Treinar de novo', { v: dia.id, classe: 'contorno' });
+  } else if (h.semana.completa) {
+    antes = ''; titulo = 'Semana completa'; acao = botao('comecar', `Adiantar ${esc(dia.nome)}`, { v: dia.id, classe: 'contorno' });
+  } else if (h.feitoHoje) {
+    antes = 'Feito hoje. A seguir:'; acao = botao('comecar', 'Adiantar treino', { v: dia.id, classe: 'contorno' });
   }
   return `<section class="inicio ${esc(dia.id)}">
     <div class="disco-grande" aria-hidden="true"></div>
     <div class="abertura">${antes ? `<p>${esc(antes)}</p>` : ''}<h1 tabindex="-1">${esc(titulo)}</h1>
-      ${antes ? '' : `<p class="proximo">Próximo: ${esc(dia.nome)}, ${esc(dia.dia.toLowerCase())}</p>`}
+      ${antes ? '' : `<p class="proximo">Próximo: ${esc(dia.nome)}</p>`}
       ${dia.foco ? `<p>${esc(dia.foco)}</p>` : ''}<p>${linha}</p></div>
     ${h.loadError ? `<div class="aviso"><p>Não consegui ler os dados deste celular. Nada foi apagado.</p>${botao('secao', 'Restaurar backup', { v: 'mais', classe: 'texto' })}</div>` : ''}
     ${acao}
-    ${h.emAndamento ? '' : `<h2 id="outro">Escolher outro dia</h2>
-    <div class="dias" role="group" aria-labelledby="outro">${h.dias.map(d => botao('dia',
-      `<i class="disco ${esc(d.id)}${d.feito ? ' ok' : ''}" aria-hidden="true">${d.feito ? icone('feito') : ''}</i><b>${esc(d.curto)}</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
+    ${h.emAndamento ? '' : `<h2 id="outro">Escolher outro treino</h2>
+    <div class="dias" role="group" aria-labelledby="outro">${h.dias.map((d, i) => botao('dia',
+      `<i class="disco ${esc(d.id)}${d.feito ? ' ok' : ''}" aria-hidden="true">${d.feito ? icone('feito') : ''}</i><b>${i + 1}º</b><span>${esc(d.nome)}</span>${d.feito ? '<span class="so-leitor">, feito</span>' : ''}`,
       { v: d.id, id: `dia-${d.id}`, extra: `aria-pressed="${d.id === dia.id}"` })).join('')}</div>
     <h2 id="exercicios">Exercícios de ${esc(dia.nome)}</h2>
     <p class="miudo">Arraste ${icone('alca')} para mudar a ordem. Ela vale para as próximas semanas.</p>

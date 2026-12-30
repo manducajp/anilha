@@ -9,7 +9,7 @@ export function semana(s, feitos) {
   const quanto = m => m.previstas ? Math.min(1, m.feitas / m.previstas) : m.feitas ? 1 : 0;
   return `<h1 tabindex="-1">Sua semana</h1>
     <div class="placar"><p><strong>${feitos.filter(d => d.feito).length} de ${feitos.length}</strong> treinos feitos</p>
-      <ul>${feitos.map(d => `<li><i class="${d.feito ? `disco ok ${esc(d.id)}` : 'por-fazer'}" aria-hidden="true">${d.feito ? icone('feito') : ''}</i>${esc(d.curto)}<span class="so-leitor">${d.feito ? ', feito' : ', por fazer'}</span></li>`).join('')}</ul></div>
+      <ul>${feitos.map(d => `<li><i class="${d.feito ? `disco ok ${esc(d.id)}` : 'por-fazer'}" aria-hidden="true">${d.feito ? icone('feito') : ''}</i><span aria-hidden="true">${esc(DAYS.find(x => x.id === d.id).curto)}</span><span class="so-leitor">${esc(d.nome)}${d.feito ? ', feito' : ', por fazer'}</span></li>`).join('')}</ul></div>
     <p class="miudo">${s.musculos.some(m => m.feitas) ? 'Quanto mais azul, mais perto do previsto.' : 'Nenhuma série nesta semana. O mapa ganha cor conforme você treina.'}</p>
     ${corpo(Object.fromEntries(s.musculos.map(m => [m.id, quanto(m)])))}
     <h2>Séries por músculo</h2>

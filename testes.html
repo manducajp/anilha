@@ -135,14 +135,31 @@ teste('Armazenamento bloqueado: abre com aviso e não finge que gravou', () => {
 });
 
 /* ---------- Início ---------- */
-teste('Início: dia de treino, descanso e fim de semana', () => {
+const fez = (...itens) => ({ sessions: itens.map(([day, date], i) => sessao(supino(3, 40, 8).entries, { id: `f${i}`, day, date })) });
+teste('Início: sugere o próximo da sequência, em qualquer dia da semana', () => {
   const h = banco().s.home();
-  igual([h.rest, h.day.id, h.emAndamento, h.feitoNaSemana], [false, 'SA', false, false]);
-  igual(h.day, { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', dia: 'Segunda', exercicios: 7, series: 18 });
-
-  const feita = { sessions: [supino(3, 40, 8), { ...supino(3, 40, 8), id: 'b', date: '2026-01-05' }] };
-  for (const d of [5, 6]) { const x = banco(feita, SEG + d * DIA).s.home(); igual([x.rest, x.day.id, x.feitoNaSemana, x.dias[0].feito], [true, 'SA', false, true], `dia ${d}`); }
-  igual(banco(feita).s.home().feitoNaSemana, true); igual(banco(feita, SEG + 7 * DIA).s.home().dias[0].feito, false);
+  igual([h.day.id, h.emAndamento, h.feitoHoje, h.semana], ['SA', false, false, { feitos: 0, total: 5, completa: false }]);
+  igual(h.day, { id: 'SA', nome: 'Superior A', foco: 'Superiores completo', exercicios: 7, series: 18 });
+  for (let d = 0; d < 7; d++) igual(banco(undefined, SEG + d * DIA).s.home().day.id, 'SA', `dia ${d}`);
+  const a = banco(fez(['SA', '2026-01-05']), SEG + 5 * DIA).s.home(); igual([a.day.id, a.semana.feitos, a.feitoHoje], ['IA', 1, false]);
+  igual(banco(fez(['SA', '2026-01-05'])).s.home().feitoHoje, true);
+});
+teste('Início: treino feito fora de ordem não se repete, e o pulado volta', () => {
+  igual(banco(fez(['SA', '2026-01-05'], ['SC', '2026-01-06']), SEG + 2 * DIA).s.home().day.id, 'IA');
+  igual(banco(fez(['SB', '2026-01-05']), SEG + DIA).s.home().day.id, 'SC');
+  igual(banco(fez(['SA', '2026-01-05'], ['IA', '2026-01-06'], ['SC', '2026-01-07']), SEG + 3 * DIA).s.home().day.id, 'SD');
+});
+teste('Início: com 5 feitos a semana está completa, e a seguinte continua a sequência', () => {
+  const cinco = ['SA', 'IA', 'SD', 'SB', 'SC'].map((d, i) => [d, `2026-01-0${5 + i}`]), c = banco(fez(...cinco), SEG + 5 * DIA).s.home();
+  igual([c.semana, c.day.id], [{ feitos: 5, total: 5, completa: true }, 'SA']);
+  const n = banco(fez(...cinco), SEG + 7 * DIA).s.home(); igual([n.semana.feitos, n.semana.completa, n.day.id], [0, false, 'SA']);
+  igual(banco(fez(...cinco.slice(0, 3)), SEG + 7 * DIA).s.home().day.id, 'SB', 'três na semana passada: segue do quarto');
+  igual(banco(fez(['SB', '2025-12-23'], ['IB', '2025-12-26'])).s.home().day.id, 'SC', 'treino que saiu do programa não conta');
+});
+teste('Tela: nenhum dia da semana aparece no Início, na Semana nem na Evolução', async () => {
+  const a = await aplicativo(fez(['SA', '2026-01-05'])), dias = /segunda|terça|quarta|quinta|sexta|sábado|domingo|\b(Seg|Ter|Qua|Qui|Sex)\b/i;
+  for (const p of ['#dia-SD', '[data-v=semana]', '[data-v=evolucao]']) { certo(!dias.test(a.$('#tela').innerText), a.$('#tela').innerText.match(dias)?.[0]); await a.tocar(p); }
+  certo(!dias.test(a.$('#tela').innerText), 'evolução'); a.fim();
 });
 teste('Início: não começa por cima de um treino aberto nem com dados inválidos', () => {
   const { s } = banco();
@@ -151,9 +168,9 @@ teste('Início: não começa por cima de um treino aberto nem com dados inválid
   igual([s.home().emAndamento, s.home().day.id], [true, 'SB']); igual(s.discard().ok, true); igual(s.workout(), null);
 });
 
-teste('Superior D: quarta-feira, entre o Inferior e o Superior B', () => {
-  const h = banco(undefined, SEG + 2 * DIA).s.home(); igual([h.rest, h.day], [false, { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', dia: 'Quarta', exercicios: 5, series: 13 }]);
-  igual(h.dias.map(d => d.curto), ['Seg', 'Ter', 'Qua', 'Qui', 'Sex']);
+teste('Superior D: entre o Inferior e o Superior B', () => {
+  const h = banco(fez(['IA', '2026-01-05']), SEG + DIA).s.home(); igual(h.day, { id: 'SD', nome: 'Superior D', foco: 'Ombros e braços', exercicios: 5, series: 13 });
+  igual(h.dias.map(d => d.id), ['SA', 'IA', 'SD', 'SB', 'SC']);
   const de = n => banco().s.week().musculos.find(m => m.nome === n).previstas;
   igual(['Deltoide anterior', 'Deltoide lateral', 'Deltoide posterior', 'Tríceps', 'Bíceps'].map(de), [8, 10.5, 10, 13.5, 14]);
   certo(DAYS.flatMap(d => d.slots).every(s => EX[s.ex].alt.every(a => EX[a])), 'trocas existem');
@@ -317,7 +334,7 @@ teste('Troca com séries feitas: o motivo já vem pronto, no treino e na Semana'
 });
 teste('Virada do dia: a sessão fica no dia em que começou', () => {
   const b = banco(undefined, new Date(2026, 0, 5, 23, 50).getTime()); b.s.entrar('SA', 'sem'); serie(b.s, 40, 8);
-  b.t += 36e5; b.abrir(); igual([b.s.home().emAndamento, b.s.home().day.id, b.s.home().rest], [true, 'SA', false]);
+  b.t += 36e5; b.abrir(); igual([b.s.home().emAndamento, b.s.home().day.id], [true, 'SA']);
   igual(b.s.finish('sem').ok, true); igual(b.lido().sessions[0].date, '2026-01-05'); igual(b.s.home().day.id, 'IA'); igual(b.s.home().dias[0].feito, true);
 });
 
